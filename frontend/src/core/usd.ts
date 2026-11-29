@@ -15,8 +15,8 @@ import { meshLog } from "./meshCache.ts"
 export interface UsdParser {
     /** a layer this parser can read, by its `#usda` header rather than its name */
     isUsda(text: string): boolean
-    /** the layer as the same RobotDescription parseUrdf gives; throws when the text is not a USD layer */
-    parseUsda(text: string, options?: { layers?: ReadonlyMap<string, string> }): RobotDescription
+    /** the layer as the same RobotDescription parseUrdf gives; throws when the text is not a USD layer (`meshLayers`: a mesh prim is the USD layer it references, not its assetInfo copy) */
+    parseUsda(text: string, options?: { layers?: ReadonlyMap<string, string>; meshLayers?: boolean }): RobotDescription
     /** the layers its `subLayers` names, as authored, for the caller to fetch and hand to parseUsda */
     usdaSublayers?(text: string): string[]
     /** every asset path the layer names, as it authored them (the app reads them off the description instead) */
@@ -35,7 +35,7 @@ export const USD_SUFFIXES = [".usd", ".usda"] as const
 /** what a request for the stage names: UsdManager answers any *.usd with it, named as asked */
 export const USD_REQUEST = "*.usd"
 
-/** True for a file name that is a USD layer (dimos only ever sends the text form; .usdc is binary and never travels). */
+/** True for a file name a stage comes as (UsdManager sends the text form; a .usdc travels only as a hardware module's mesh layer). */
 export function isUsdName(name: string): boolean {
     const base = name.split("?")[0].toLowerCase()
     return USD_SUFFIXES.some((suffix) => base.endsWith(suffix))

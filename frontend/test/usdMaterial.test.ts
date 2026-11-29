@@ -119,6 +119,32 @@ def Xform "room"
     assert(meshes.some((mesh) => mesh.geometry instanceof THREE.ConeGeometry))
 })
 
+Deno.test("a mesh layer with no look of its own (dimos's .usdc crates) draws in the referencing prim's material", () => {
+    const crate = new Uint8Array(Deno.readFileSync(new URL("./fixtures/office_box.usdc", import.meta.url)))
+    const geometry = meshGeometry("meshes/office_box.usdc", crate)
+    const description = parseUsda(`#usda 1.0
+(
+    defaultPrim = "room"
+)
+def Xform "room"
+{
+    def Mesh "box" (
+        prepend references = @meshes/office_box.usdc@
+    )
+    {
+        color3f[] primvars:displayColor = [(0.2, 0.4, 0.6)]
+    }
+}
+`)
+    const model = new RobotModel(new Kinematics(description), new Map([["meshes/office_box.usdc", geometry]]))
+    const box = (model.links.get("room")!.children as THREE.Mesh[]).find((mesh) => mesh.geometry === geometry)!
+    const material = [box.material].flat()[0] as THREE.MeshStandardMaterial
+    // the prim's displayColor, not Hydra's grey the crate stands in with
+    assertEquals(material.vertexColors, false)
+    assertAlmostEquals(material.color.r, new THREE.Color(0.2, 0.4, 0.6).r, 1e-6)
+    assertAlmostEquals(material.color.b, new THREE.Color(0.2, 0.4, 0.6).b, 1e-6)
+})
+
 Deno.test("a light on a link is placed by that link's pose; an HDR picture is an image", () => {
     const poses = new Map([["lamp", new THREE.Matrix4().makeTranslation(5, 0, 0)], ["room", new THREE.Matrix4()]])
     const light = placed({ xyz: [0, 0, 3], quat: [0, 0, 0, 1], direction: [0, 0, -1], link: "lamp", origin: { xyz: [0, 0, 1], quat: [0, 0, 0, 1] } }, poses, "room")

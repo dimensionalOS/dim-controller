@@ -33,7 +33,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
  * frame (`/go2/lidar/base_link` is go2/lidar/base_link); the displayName only a label, which must not name the frame. One
  * mesh named "<prim path>/<file>" relative to the module and hashed in assetInfo.
  */
-const usd = (hash: string, { frame = "base_link", mesh = MESH_NAME, note = "" } = {}) => {
+const usd = (hash: string, { frame = "base_link", mesh = MESH_NAME, copy = undefined as string | undefined, note = "" } = {}) => {
     const parts = frame.split("/")
     const link = parts.pop()!
     const open = parts.map((part) => `def Xform "${part}"\n{\n`).join("")
@@ -53,7 +53,7 @@ ${open}
     {
         def Mesh "visual_0" (
             assetInfo = {
-                asset identifier = @${mesh}@
+                asset identifier = @${copy ?? mesh}@
                 string version = "${hash}"
             }
             prepend references = @${mesh}@
@@ -349,6 +349,69 @@ Deno.test("a mesh layer's image is fetched by the module, named against the laye
         await until(() => requests.some((request) => request.info.uri.endsWith(".png")))
         assertEquals(loaded(source, "go2"), 1, "the mesh layer read as a mesh")
         assertEquals(requests.filter((request) => request.info.uri.endsWith(".png")).map((request) => `${request.namespace}:${request.info.uri}`), ["go2:arm/base_link/visual_0/textures/wood.png"], "its ../textures/wood.png, from the same module")
+        release()
+    })
+})
+
+// dimos's own layout: the prim references a .usdc mesh layer and names a plain copy (hashed) in assetInfo; the crate is one of the office's (6 quads)
+const CRATE = new Uint8Array(Deno.readFileSync(new URL("./fixtures/office_box.usdc", import.meta.url)))
+const CRATE_NAME = "meshes/office_box.usdc"
+const COPY_NAME = "meshes/office_box.obj"
+const CRATE_DOG = usdBytes(MESH_HASH, { frame: "go2/base_link", mesh: CRATE_NAME, copy: COPY_NAME })
+const crateFiles = () => new Map([[HARDWARE_USD, CRATE_DOG], [CRATE_NAME, CRATE], [COPY_NAME, MESH]])
+
+Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, its assetInfo copy never asked for", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const { connection, requests } = await bus({ "go2": crateFiles() })
+        const source = new HardwareSource(connection, robotTf())
+        const release = source.acquire()
+        await until(() => loaded(source, "go2") === 1)
+        const geometry = source.state.get().modules.get("go2")!.geometries.get(CRATE_NAME)!
+        assertEquals(geometry.attributes.position.count, 6 * 2 * 3, "pxr's 6 quads, as triangles")
+        assertEquals(requests.some((request) => request.info.uri === COPY_NAME), false, "the copy is never fetched")
+        assertEquals(requests.filter((request) => request.info.uri === CRATE_NAME).map((request) => request.info.sha256), [undefined], "nothing kept yet: asked plainly, once")
+        release()
+    })
+})
+
+Deno.test("a reload: a .usdc the USD gives no hash of is drawn from the copy kept, and asked for with that copy's hash", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const modules = { "go2": crateFiles() }
+        const first = await bus(modules)
+        const one = new HardwareSource(first.connection, robotTf())
+        const releaseOne = one.acquire()
+        await until(() => loaded(one, "go2") === 1)
+        releaseOne()
+        await wait(20)
+        resetHardwareCache()
+        const second = await bus(modules)
+        const two = new HardwareSource(second.connection, robotTf())
+        const releaseTwo = two.acquire()
+        await until(() => loaded(two, "go2") === 1)
+        const asked = second.requests.filter((request) => request.info.uri === CRATE_NAME)
+        assertEquals(asked.map((request) => request.info.sha256), [await sha256(CRATE)], "conditional: the hash kept")
+        assertEquals(loaded(two, "go2"), 1, "drawn from the cache")
+        releaseTwo()
+    })
+})
+
+Deno.test("a replay (no module answers): a .usdc the USD gives no hash of comes from the backend by the hash it heard", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const { connection } = await bus({})
+        const source = new HardwareSource(connection, robotTf())
+        const DOG_HASH = await sha256(CRATE_DOG)
+        const CRATE_HASH = await sha256(CRATE)
+        const held = new Map([[DOG_HASH, CRATE_DOG], [CRATE_HASH, CRATE]])
+        source.backend = (path) => {
+            if (path === "api/hardware") {
+                return Promise.resolve(Response.json({ modules: { go2: { [HARDWARE_USD]: DOG_HASH, [CRATE_NAME]: CRATE_HASH } } }))
+            }
+            const bytes = held.get(decodeURIComponent(path.replace("api/hardware/files/", "")))
+            return Promise.resolve(bytes ? new Response(bytes as unknown as BodyInit) : new Response("{}", { status: 404 }))
+        }
+        const release = source.acquire()
+        await until(() => loaded(source, "go2") === 1)
+        assertEquals(loaded(source, "go2"), 1, "the crate drawn from the backend's copy")
         release()
     })
 })

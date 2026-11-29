@@ -133,10 +133,10 @@ export class HardwareSource {
         }
     }
 
-    /** the hash the backend knows `namespace`'s hardware.usda by, or null */
-    async #backendUsd(namespace: string): Promise<string | null> {
+    /** the hash the backend knows `namespace`'s file `uri` by (its hardware.usda by default), or null */
+    async #backendHash(namespace: string, uri = HARDWARE_USD): Promise<string | null> {
         this.#backendModules ??= this.backend("api/hardware").then((response) => response.ok ? response.json() : {}).then((answer: { modules?: Record<string, Record<string, string>> }) => answer?.modules ?? {}).catch(() => ({}))
-        return (await this.#backendModules)[namespace]?.[HARDWARE_USD] ?? null
+        return (await this.#backendModules)[namespace]?.[uri] ?? null
     }
 
     /** Starts listening (first user); the returned function lets go (the last one stops it, keeping what's loaded). */
@@ -227,7 +227,7 @@ export class HardwareSource {
             this.#request(namespace, HARDWARE_USD, kept)
         }
         // the backend may hold it (heard earlier, or read from a recording): drawn from there if no module answers first
-        const held = kept ? null : await this.#backendUsd(namespace)
+        const held = kept ? null : await this.#backendHash(namespace)
         if (held && this.#users && !this.state.get().modules.has(namespace)) {
             this.#onUsd(namespace, { ts: 0, uri: HARDWARE_USD, sha256: held })
         }
@@ -323,7 +323,8 @@ export class HardwareSource {
         const { namespace, sha256, source: text, layers } = base
         let description: RobotDescription
         try {
-            description = framesFromPrimPaths(parser.parseUsda(text, { layers }), [text, ...layers.values()])
+            // each mesh prim drawn from the USD layer it references (a .usdc crate), not the copy its assetInfo names
+            description = framesFromPrimPaths(parser.parseUsda(text, { layers, meshLayers: true }), [text, ...layers.values()])
         } catch (error) {
             this.#setModule(blank(namespace, sha256, `${namespace || "/"}${HARDWARE_USD}: ${error}`))
             return
@@ -343,10 +344,14 @@ export class HardwareSource {
     async #wantAsset(module: HardwareModule, uri: string, sha256: string | null) {
         const name = nameKey(module.namespace, uri)
         if (!sha256) {
-            const known = await knownHash(module.namespace, uri)
-            const kept = known && await cachedBytes(known) ? known : undefined
+            // a file the USD gives no hash of (a referenced mesh layer: assetInfo hashes its copy): the copy kept here or the backend's is drawn now, and the module asked whether it's current
+            const known = await knownHash(module.namespace, uri) ?? await this.#backendHash(module.namespace, uri)
+            const bytes = known ? await cachedBytes(known) ?? await this.#fromBackend(known) : null
             if (this.#isWanted(module.namespace, uri)) {
-                this.#request(module.namespace, uri, kept)
+                this.#request(module.namespace, uri, bytes ? known! : undefined)
+                if (bytes) {
+                    this.#deliver(module.namespace, uri, known, bytes)
+                }
             }
             return
         }
@@ -409,6 +414,12 @@ export class HardwareSource {
         const sha256 = info.sha256 ?? null
         // another page's answer, or a file nothing here waits for
         if (!this.#isWanted(namespace, info.uri) && !(sha256 && this.#waiting.has(sha256))) {
+            // a newer copy of one drawn from what was kept (an unhashed file): kept for the next load
+            if (sha256 && info.data && this.state.get().modules.get(namespace)?.files.includes(info.uri) && await knownHash(namespace, info.uri) !== sha256 && await verified(sha256, info.data)) {
+                await storeBytes(sha256, info.data)
+                await rememberHash(namespace, info.uri, sha256)
+            }
+            this.#outstanding.delete(nameKey(namespace, info.uri))
             return
         }
         this.#outstanding.delete(nameKey(namespace, info.uri))

@@ -193,11 +193,11 @@ export class RobotModel {
             const alpha = kind === "collision" ? Math.min(opacity, 0.45) : opacity * (item.color?.[3] ?? item.opacity ?? 1)
             // a USD mesh layer's groups each in their own material, its corners in their own colours (the colour attribute)
             const looks = kind === "visual" && !this.#look.color ? meshLooks(shape) : []
-            const surfaces: Surface[] = looks.length
-                ? looks.map((look) => ({ ...look, vertexColors: true }))
-                : [kind === "visual" ? { ...item, ...(item.texture && !item.textures ? { textures: { diffuse: legacyTexture(item.texture) } } : {}) } : {}]
+            const own: Surface = kind === "visual" ? { ...item, ...(item.texture && !item.textures ? { textures: { diffuse: legacyTexture(item.texture) } } : {}) } : {}
+            // a group the layer gives no look of its own is drawn in the referencing prim's, as USD composes it
+            const surfaces: Surface[] = looks.length ? looks.map((look) => look.unauthored ? own : { ...look, vertexColors: true }) : [own]
             const materials = looks.length
-                ? looks.map((look, index) => this.#material("#ffffff", opacity * (look.color?.[3] ?? 1), surfaces[index]))
+                ? looks.map((look, index) => look.unauthored ? this.#material(color, alpha, surfaces[index]) : this.#material("#ffffff", opacity * (look.color?.[3] ?? 1), surfaces[index]))
                 : [this.#material(color, alpha, surfaces[0])]
             const mesh = new THREE.Mesh(shape, materials.length === 1 ? materials[0] : materials)
             // A room drawn from a description has to take part in the lighting. Without these nothing
