@@ -93,6 +93,64 @@ interface PrimNode {
 
 const parsePrims = (three as unknown as { parsePrims?: (text: string) => PrimNode[] }).parsePrims
 
+/** posix normpath of `name` joined to the directory of `layer` (dimos's hardware_file_client `reached_by`): `a/b.usda` + `./c/../d.png` → `a/d.png` */
+export function reachedBy(layer: string, name: string): string {
+    const joined = name.startsWith("/") ? name : [...layer.split("/").slice(0, -1), name].join("/")
+    const parts: string[] = []
+    for (const part of joined.split("/")) {
+        if (part === "" || part === ".") {
+            continue
+        }
+        if (part === ".." && parts.length && parts[parts.length - 1] !== "..") {
+            parts.pop()
+        } else if (part !== ".." || !joined.startsWith("/")) {
+            parts.push(part)
+        }
+    }
+    return (joined.startsWith("/") ? "/" : "") + (parts.join("/") || (joined.startsWith("/") ? "" : "."))
+}
+
+/** every `@path@` in a value */
+const assetsIn = (value: string) => [...value.matchAll(/@([^@]+)@/g)].map((match) => match[1])
+
+/** the files one prim names, as authored: its reference and payload arcs, its assetInfo identifier and its asset-valued attributes (dimos's `_rename_spec_assets`) */
+function primFiles(prim: PrimNode): string[] {
+    const named = [...assetsIn(prim.meta["references"] ?? ""), ...assetsIn(prim.meta["payload"] ?? "")]
+    named.push(...assetsIn((prim.meta["assetInfo"] ?? "").match(/\basset\s+identifier\s*=\s*@[^@]+@/)?.[0] ?? ""))
+    // an asset (`@a@`) or asset[] (`[@a@, @b@]`) default; a time-sampled or metadata value (`{ ... }`) is not what dimos hashes
+    for (const value of Object.values(prim.attrs ?? {})) {
+        if (/^\s*[@[]/.test(value)) {
+            named.push(...assetsIn(value))
+        }
+    }
+    return named
+}
+
+/**
+ * Each file a module's layers name (by `reachedBy` the layer naming it) to the sha256 the prim naming it declares.
+ *
+ * dimos's `files_version` (dimos/robot/assets/usd_utils/assets.py): a prim's `assetInfo` version is `sha256:` then one
+ * hex digest per file it names, ordered by that file's resolved path, joined by `:` (one file: `sha256:<hex>`). A prim
+ * whose version doesn't list exactly its files declares none of them. `layers`: [the layer's uri, its text].
+ */
+export function usdDeclaredHashes(layers: Iterable<readonly [string, string]>): Map<string, string> {
+    const declared = new Map<string, string>()
+    if (!parsePrims) {
+        return declared
+    }
+    for (const [uri, text] of layers) {
+        eachPrim(parsePrims(text), (prim) => {
+            const paths = [...new Set(primFiles(prim).map((name) => reachedBy(uri, name)))].sort()
+            const [algorithm, ...hexes] = (prim.meta["assetInfo"] ?? "").match(/\bversion\s*=\s*"([^"]*)"/)?.[1].split(":") ?? []
+            if (algorithm !== "sha256" || !paths.length || hexes.length !== paths.length || !hexes.every((hex) => /^[0-9a-f]{64}$/.test(hex))) {
+                return
+            }
+            paths.forEach((path, index) => declared.set(path, `sha256:${hexes[index]}`))
+        })
+    }
+    return declared
+}
+
 /** Each prim's path in tf's spelling, `/go2/head` → `go2/head` (dimos: every provided prim sits under its module's namespace, so the path is the frame). */
 function eachPrim(roots: PrimNode[], visit: (prim: PrimNode, path: string) => void, prefix = "") {
     for (const prim of roots) {

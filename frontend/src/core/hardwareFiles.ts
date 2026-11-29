@@ -7,7 +7,7 @@ import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
 import { decodeFile, encodeFile, FILE_TYPE, type FileMessage } from "./fileMessage.ts"
 import { cachedBytes, knownHash, rememberHash, storeBytes } from "./hardwareCache.ts"
-import { framesFromPrimPaths, usdAssetHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
+import { framesFromPrimPaths, reachedBy, usdDeclaredHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
 import { meshLog } from "./meshCache.ts"
 import { stripFrame } from "./namespace.ts"
@@ -68,6 +68,8 @@ export interface HardwareModule {
     textures: Map<string, THREE.Texture>
     /** every file its USD names, and the images its mesh layers name (relative to the module) */
     files: string[]
+    /** each file's sha256 as the prim naming it declares (usdDeclaredHashes); a file not in it is asked for conditionally */
+    hashes: Map<string, string>
     /** files the module names but answered it can't serve (a header with no sha256) */
     unservable: Set<string>
     /** prim path → the tf frame its USD names it by (dimos:frame:* rels); a prim not in it is its path */
@@ -91,7 +93,7 @@ const splitName = (key: string) => {
     const at = key.indexOf("\n")
     return { namespace: key.slice(0, at), uri: key.slice(at + 1) }
 }
-const blank = (namespace: string, sha256: string | null, problem: string | null = null): HardwareModule => ({ namespace, sha256, description: null, geometries: new Map(), textures: new Map(), files: [], unservable: new Set(), namedFrames: new Map(), frames: [], problem, source: "", layers: new Map() })
+const blank = (namespace: string, sha256: string | null, problem: string | null = null): HardwareModule => ({ namespace, sha256, description: null, geometries: new Map(), textures: new Map(), files: [], hashes: new Map(), unservable: new Set(), namedFrames: new Map(), frames: [], problem, source: "", layers: new Map() })
 
 export class HardwareSource {
     readonly state = new Store<HardwareState>({ modules: new Map(), version: 0 })
@@ -133,10 +135,10 @@ export class HardwareSource {
         }
     }
 
-    /** the hash the backend knows `namespace`'s file `uri` by (its hardware.usda by default), or null */
-    async #backendHash(namespace: string, uri = HARDWARE_USD): Promise<string | null> {
+    /** the hash the backend knows `namespace`'s hardware.usda by, or null */
+    async #backendUsd(namespace: string): Promise<string | null> {
         this.#backendModules ??= this.backend("api/hardware").then((response) => response.ok ? response.json() : {}).then((answer: { modules?: Record<string, Record<string, string>> }) => answer?.modules ?? {}).catch(() => ({}))
-        return (await this.#backendModules)[namespace]?.[uri] ?? null
+        return (await this.#backendModules)[namespace]?.[HARDWARE_USD] ?? null
     }
 
     /** Starts listening (first user); the returned function lets go (the last one stops it, keeping what's loaded). */
@@ -227,7 +229,7 @@ export class HardwareSource {
             this.#request(namespace, HARDWARE_USD, kept)
         }
         // the backend may hold it (heard earlier, or read from a recording): drawn from there if no module answers first
-        const held = kept ? null : await this.#backendHash(namespace)
+        const held = kept ? null : await this.#backendUsd(namespace)
         if (held && this.#users && !this.state.get().modules.has(namespace)) {
             this.#onUsd(namespace, { ts: 0, uri: HARDWARE_USD, sha256: held })
         }
@@ -323,7 +325,7 @@ export class HardwareSource {
         const { namespace, sha256, source: text, layers } = base
         let description: RobotDescription
         try {
-            // each mesh prim drawn from the USD layer it references (a .usdc crate), not the copy its assetInfo names
+            // each mesh prim drawn from the USD layer it references (a .usdc crate)
             description = framesFromPrimPaths(parser.parseUsda(text, { layers, meshLayers: true }), [text, ...layers.values()])
         } catch (error) {
             this.#setModule(blank(namespace, sha256, `${namespace || "/"}${HARDWARE_USD}: ${error}`))
@@ -332,26 +334,23 @@ export class HardwareSource {
         // a sublayer's own sublayers are named as authored too, and composed under it
         const sublayers = [text, ...layers.values()].flatMap((layer) => parser.usdaSublayers?.(layer) ?? [])
         const missing = [...new Set(sublayers)].filter((path) => !layers.has(path))
-        const hashes = usdAssetHashes(text, parser)
+        const hashes = usdDeclaredHashes([[HARDWARE_USD, text], ...layers])
         const namedFrames = usdNamedFrames([text, ...layers.values()])
-        const module: HardwareModule = { ...base, description, files: [...meshUris(description), ...missing], namedFrames, frames: usdPrimPaths([text, ...layers.values()]).map((path) => moduleFrame(path, namedFrames)), geometries: base.geometries, textures: base.textures }
+        const module: HardwareModule = { ...base, description, files: [...meshUris(description), ...missing], hashes, namedFrames, frames: usdPrimPaths([text, ...layers.values()]).map((path) => moduleFrame(path, namedFrames)), geometries: base.geometries, textures: base.textures }
         this.#setModule(module)
-        meshLog(`hardware ${namespace || "(top level)"}: ${module.files.length} files, ${module.files.filter((uri) => hashes.has(uri)).length} hashed`)
-        module.files.forEach((uri) => this.#wantAsset(module, uri, hashes.get(uri) ?? null))
+        const declared = (uri: string) => hashes.get(reachedBy(HARDWARE_USD, uri)) ?? null
+        meshLog(`hardware ${namespace || "(top level)"}: ${module.files.length} files, ${module.files.filter(declared).length} hashed`)
+        module.files.forEach((uri) => this.#wantAsset(module, uri, declared(uri)))
     }
 
     /** a hashed file from what's decoded, then the cache, then the module (once however many modules wait for it); an unhashed one asked for conditionally */
     async #wantAsset(module: HardwareModule, uri: string, sha256: string | null) {
         const name = nameKey(module.namespace, uri)
         if (!sha256) {
-            // a file the USD gives no hash of (a referenced mesh layer: assetInfo hashes its copy): the copy kept here or the backend's is drawn now, and the module asked whether it's current
-            const known = await knownHash(module.namespace, uri) ?? await this.#backendHash(module.namespace, uri)
-            const bytes = known ? await cachedBytes(known) ?? await this.#fromBackend(known) : null
+            const known = await knownHash(module.namespace, uri)
+            const kept = known && await cachedBytes(known) ? known : undefined
             if (this.#isWanted(module.namespace, uri)) {
-                this.#request(module.namespace, uri, bytes ? known! : undefined)
-                if (bytes) {
-                    this.#deliver(module.namespace, uri, known, bytes)
-                }
+                this.#request(module.namespace, uri, kept)
             }
             return
         }
@@ -411,19 +410,14 @@ export class HardwareSource {
     }
 
     async #onAsset(namespace: string, info: FileMessage) {
-        const sha256 = info.sha256 ?? null
+        // a file the USD declares a hash for is checked against that, not the one it came with
+        const sha256 = this.state.get().modules.get(namespace)?.hashes.get(reachedBy(HARDWARE_USD, info.uri)) ?? info.sha256 ?? null
         // another page's answer, or a file nothing here waits for
         if (!this.#isWanted(namespace, info.uri) && !(sha256 && this.#waiting.has(sha256))) {
-            // a newer copy of one drawn from what was kept (an unhashed file): kept for the next load
-            if (sha256 && info.data && this.state.get().modules.get(namespace)?.files.includes(info.uri) && await knownHash(namespace, info.uri) !== sha256 && await verified(sha256, info.data)) {
-                await storeBytes(sha256, info.data)
-                await rememberHash(namespace, info.uri, sha256)
-            }
-            this.#outstanding.delete(nameKey(namespace, info.uri))
             return
         }
         this.#outstanding.delete(nameKey(namespace, info.uri))
-        if (!sha256 && !info.data) {
+        if (!info.sha256 && !info.data) {
             this.#onUnservable(namespace, info.uri)
             return
         }

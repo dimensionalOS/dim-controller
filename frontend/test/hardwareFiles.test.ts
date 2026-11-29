@@ -10,6 +10,7 @@ import type { Connection, ConnectionState } from "../src/core/transport.ts"
 import { decodeFile, encodeFile, type FileMessage } from "../src/core/fileMessage.ts"
 import { cachedBytes, resetHardwareCache } from "../src/core/hardwareCache.ts"
 import { forgetFrames, setActiveNamespace } from "../src/core/namespace.ts"
+import { reachedBy, usdDeclaredHashes } from "../src/core/usd.ts"
 import { framePrefixes, HARDWARE_RESPONSES, HARDWARE_USD, HardwareSource, moduleFrame, modulePoses, namespaceOfKey, requestKey } from "../src/core/hardwareFiles.ts"
 
 const global = globalThis as { indexedDB?: IDBFactory }
@@ -33,7 +34,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
  * frame (`/go2/lidar/base_link` is go2/lidar/base_link); the displayName only a label, which must not name the frame. One
  * mesh named "<prim path>/<file>" relative to the module and hashed in assetInfo.
  */
-const usd = (hash: string, { frame = "base_link", mesh = MESH_NAME, copy = undefined as string | undefined, note = "" } = {}) => {
+const usd = (hash: string, { frame = "base_link", mesh = MESH_NAME, also = "", note = "" } = {}) => {
     const parts = frame.split("/")
     const link = parts.pop()!
     const open = parts.map((part) => `def Xform "${part}"\n{\n`).join("")
@@ -53,12 +54,13 @@ ${open}
     {
         def Mesh "visual_0" (
             assetInfo = {
-                asset identifier = @${copy ?? mesh}@
+                asset identifier = @${mesh}@
                 string version = "${hash}"
             }
             prepend references = @${mesh}@
         )
         {
+            ${also}
         }
     }
 ${close}`
@@ -189,6 +191,25 @@ Deno.test("pure parts: a response's namespace from its key, a frame's candidate 
         setActiveNamespace("")
         forgetFrames()
     }
+})
+
+// made by dimos's files_version (dimos/robot/assets/usd_utils/assets.py); the .json is dimos's declared_hashes of it (dimos/core/hardware_files.py)
+const DECLARED_USD = Deno.readTextFileSync(new URL("./fixtures/declared_hashes.usda", import.meta.url))
+const DECLARED = JSON.parse(Deno.readTextFileSync(new URL("./fixtures/declared_hashes.json", import.meta.url))) as Record<string, string | null>
+
+Deno.test("a prim's assetInfo version: one sha256 per file it names, in resolved-path order, as dimos declares them", async () => {
+    const declared = usdDeclaredHashes([["hardware.usda", DECLARED_USD]])
+    const expected = Object.entries(DECLARED).filter(([, hash]) => hash !== null)
+    assertEquals(Object.fromEntries([...declared].sort()), Object.fromEntries(expected.sort()), "the same files and hashes as dimos's declared_hashes")
+    assertEquals(declared.get("meshes/a.usdc"), DECLARED["meshes/a.usdc"], "one file: sha256:<hex>")
+    // each fixture file's hash is of its resolved path, so every hex is checked to be the right file's, whatever the authored order
+    for (const [path, hash] of declared) {
+        assertEquals(hash, await sha256(new TextEncoder().encode(path)), `${path} gets its own hex`)
+    }
+    assertEquals(["decals/c.png", "decals/d.png", "meshes/b.png", "meshes/m.usdc", "meshes/z.usdc"].every((path) => declared.has(path)), true, "five files, from arcs, identifier, asset and asset[] attributes")
+    assertEquals(declared.has("meshes/s1.usdc") || declared.has("meshes/s2.usdc"), false, "a version listing too few files declares none")
+    assertEquals(usdDeclaredHashes([["parts/arm.usda", DECLARED_USD]]).get("parts/meshes/a.usdc"), DECLARED["meshes/a.usdc"], "a sublayer's files are reached from its own folder")
+    assertEquals([reachedBy("hardware.usda", "./a/../b/c.usdc"), reachedBy("x/y.usda", "../z.png"), reachedBy("y.usda", "../z.png")], ["b/c.usdc", "z.png", "../z.png"])
 })
 
 Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a mesh two modules share fetched once, nothing more without a new frame", async () => {
@@ -353,14 +374,14 @@ Deno.test("a mesh layer's image is fetched by the module, named against the laye
     })
 })
 
-// dimos's own layout: the prim references a .usdc mesh layer and names a plain copy (hashed) in assetInfo; the crate is one of the office's (6 quads)
+// dimos's own layout: the prim references a .usdc mesh layer, which its assetInfo names and hashes; the crate is one of the office's (6 quads)
 const CRATE = new Uint8Array(Deno.readFileSync(new URL("./fixtures/office_box.usdc", import.meta.url)))
 const CRATE_NAME = "meshes/office_box.usdc"
-const COPY_NAME = "meshes/office_box.obj"
-const CRATE_DOG = usdBytes(MESH_HASH, { frame: "go2/base_link", mesh: CRATE_NAME, copy: COPY_NAME })
-const crateFiles = () => new Map([[HARDWARE_USD, CRATE_DOG], [CRATE_NAME, CRATE], [COPY_NAME, MESH]])
+const CRATE_HASH = await sha256(CRATE)
+const CRATE_DOG = usdBytes(CRATE_HASH, { frame: "go2/base_link", mesh: CRATE_NAME })
+const crateFiles = () => new Map([[HARDWARE_USD, CRATE_DOG], [CRATE_NAME, CRATE]])
 
-Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, its assetInfo copy never asked for", async () => {
+Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, asked for once and cached under the hash its USD declares", async () => {
     await withCache(new IDBFactory(), async () => {
         const { connection, requests } = await bus({ "go2": crateFiles() })
         const source = new HardwareSource(connection, robotTf())
@@ -368,13 +389,14 @@ Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, its as
         await until(() => loaded(source, "go2") === 1)
         const geometry = source.state.get().modules.get("go2")!.geometries.get(CRATE_NAME)!
         assertEquals(geometry.attributes.position.count, 6 * 2 * 3, "pxr's 6 quads, as triangles")
-        assertEquals(requests.some((request) => request.info.uri === COPY_NAME), false, "the copy is never fetched")
         assertEquals(requests.filter((request) => request.info.uri === CRATE_NAME).map((request) => request.info.sha256), [undefined], "nothing kept yet: asked plainly, once")
+        await wait(20)
+        assert(await cachedBytes(CRATE_HASH), "kept under its declared hash")
         release()
     })
 })
 
-Deno.test("a reload: a .usdc the USD gives no hash of is drawn from the copy kept, and asked for with that copy's hash", async () => {
+Deno.test("a reload: a .usdc whose hash the USD declares is drawn from the cache without asking the module", async () => {
     await withCache(new IDBFactory(), async () => {
         const modules = { "go2": crateFiles() }
         const first = await bus(modules)
@@ -388,23 +410,58 @@ Deno.test("a reload: a .usdc the USD gives no hash of is drawn from the copy kep
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
-        const asked = second.requests.filter((request) => request.info.uri === CRATE_NAME)
-        assertEquals(asked.map((request) => request.info.sha256), [await sha256(CRATE)], "conditional: the hash kept")
+        assertEquals(second.requests.filter((request) => request.info.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
         assertEquals(loaded(two, "go2"), 1, "drawn from the cache")
         releaseTwo()
     })
 })
 
-Deno.test("a replay (no module answers): a .usdc the USD gives no hash of comes from the backend by the hash it heard", async () => {
+Deno.test("a prim naming several files: the crate gets its own hex of the joined version (a cache hit on reload) and the bytes it's sent are checked against that", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const decal = new TextEncoder().encode("a decal the description never draws")
+        const hexes = [await sha256(decal), CRATE_HASH].map((hash) => hash.split(":")[1])
+        // "meshes/a_decal.png" sorts before "meshes/office_box.usdc", so its hex comes first
+        const joined = `sha256:${hexes.join(":")}`
+        const module = usdBytes(joined, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
+        const modules = { "go2": new Map([[HARDWARE_USD, module], [CRATE_NAME, CRATE]]) }
+        const first = await bus(modules)
+        const one = new HardwareSource(first.connection, robotTf())
+        const releaseOne = one.acquire()
+        await until(() => loaded(one, "go2") === 1)
+        releaseOne()
+        await wait(20)
+        assert(await cachedBytes(CRATE_HASH), "kept under the crate's own hex")
+        resetHardwareCache()
+        const second = await bus(modules)
+        const two = new HardwareSource(second.connection, robotTf())
+        const releaseTwo = two.acquire()
+        await until(() => loaded(two, "go2") === 1)
+        assertEquals(second.requests.filter((request) => request.info.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
+        releaseTwo()
+    })
+    await withCache(new IDBFactory(), async () => {
+        // the order swapped: the crate's bytes don't match the hex now in its place, so it's drawn but not kept
+        const swapped = usdBytes(`sha256:${CRATE_HASH.split(":")[1]}:${MESH_HASH.split(":")[1]}`, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
+        const { connection } = await bus({ "go2": new Map([[HARDWARE_USD, swapped], [CRATE_NAME, CRATE]]) })
+        const source = new HardwareSource(connection, robotTf())
+        const release = source.acquire()
+        await until(() => loaded(source, "go2") === 1)
+        assertEquals(loaded(source, "go2"), 1, "drawn")
+        await wait(20)
+        assertEquals([await cachedBytes(MESH_HASH), await cachedBytes(CRATE_HASH)], [null, null], "kept under neither hash")
+        release()
+    })
+})
+
+Deno.test("a replay (no module answers): a .usdc comes from the backend by the hash its USD declares", async () => {
     await withCache(new IDBFactory(), async () => {
         const { connection } = await bus({})
         const source = new HardwareSource(connection, robotTf())
         const DOG_HASH = await sha256(CRATE_DOG)
-        const CRATE_HASH = await sha256(CRATE)
         const held = new Map([[DOG_HASH, CRATE_DOG], [CRATE_HASH, CRATE]])
         source.backend = (path) => {
             if (path === "api/hardware") {
-                return Promise.resolve(Response.json({ modules: { go2: { [HARDWARE_USD]: DOG_HASH, [CRATE_NAME]: CRATE_HASH } } }))
+                return Promise.resolve(Response.json({ modules: { go2: { [HARDWARE_USD]: DOG_HASH } } }))
             }
             const bytes = held.get(decodeURIComponent(path.replace("api/hardware/files/", "")))
             return Promise.resolve(bytes ? new Response(bytes as unknown as BodyInit) : new Response("{}", { status: 404 }))

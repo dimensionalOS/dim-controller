@@ -1,0 +1,50 @@
+#usda 1.0
+(
+    doc = "made by dimos's files_version; declared_hashes.json is dimos's declared_hashes of it"
+)
+
+def Xform "module"
+{
+    def Mesh "single" (
+        assetInfo = {
+            asset identifier = @meshes/a.usdc@
+            string version = "sha256:8e8eb01ed8410af99b6672b7801ca970e7ef1403f01b9cc6c619f1a8e5883bce"
+        }
+        prepend references = @meshes/a.usdc@
+    )
+    {
+    }
+
+    def Mesh "several" (
+        assetInfo = {
+            asset identifier = @./meshes/z.usdc@
+            string version = "sha256:da50313a48e059c700ad3b45b400beb979063905720e40f53034d29dc67606e3:225563367e7498ab810cc2d41bf443591af2b78ba47930d4501c66f2af63bb51:4654572a3465679e92dd22402ad273bbf5d53618ea6f0e00c6507ae4401c8235:3062c53e294d0a333ea5585f17c9c2d70dd29cb3ab48b544218fdb59d5f0eb26:0f6a7e01251ead00887e2394296afef508fd9cb2414f6ea6980c891950879701"
+        }
+        prepend references = @./meshes/z.usdc@
+        prepend payload = @meshes/m.usdc@
+    )
+    {
+        asset primvars:tex = @textures/../meshes/b.png@
+        asset[] primvars:decals = [@decals/d.png@, @decals/c.png@]
+    }
+
+    def Shader "texture" (
+        assetInfo = {
+            asset identifier = @meshes/wood.png@
+            string version = "sha256:2e8bc1ed66be3d2c4a83e3b0c2f97401c0223617c7ffdd48b52a0df54fbf3986"
+        }
+    )
+    {
+        uniform token info:id = "UsdUVTexture"
+        asset inputs:file = @meshes/wood.png@
+    }
+
+    def Mesh "stale" (
+        assetInfo = {
+            string version = "sha256:44e70c7792c7d4c2f622b6947694f78c77d140ff18da6afa193e2b700627bd40"
+        }
+        prepend references = [@meshes/s1.usdc@, @meshes/s2.usdc@]
+    )
+    {
+    }
+}

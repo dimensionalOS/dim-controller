@@ -1,0 +1,11 @@
+{
+    "meshes/z.usdc": "sha256:0f6a7e01251ead00887e2394296afef508fd9cb2414f6ea6980c891950879701",
+    "decals/c.png": "sha256:da50313a48e059c700ad3b45b400beb979063905720e40f53034d29dc67606e3",
+    "decals/d.png": "sha256:225563367e7498ab810cc2d41bf443591af2b78ba47930d4501c66f2af63bb51",
+    "meshes/a.usdc": "sha256:8e8eb01ed8410af99b6672b7801ca970e7ef1403f01b9cc6c619f1a8e5883bce",
+    "meshes/m.usdc": "sha256:3062c53e294d0a333ea5585f17c9c2d70dd29cb3ab48b544218fdb59d5f0eb26",
+    "meshes/s1.usdc": null,
+    "meshes/s2.usdc": null,
+    "meshes/wood.png": "sha256:2e8bc1ed66be3d2c4a83e3b0c2f97401c0223617c7ffdd48b52a0df54fbf3986",
+    "meshes/b.png": "sha256:4654572a3465679e92dd22402ad273bbf5d53618ea6f0e00c6507ae4401c8235"
+}
