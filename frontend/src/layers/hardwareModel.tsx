@@ -5,7 +5,7 @@ import { Store, useStore } from "../core/store.ts"
 import { Field, Select, Slider, Toggle } from "dimos-react"
 import { Kinematics, RobotModel } from "../core/robotDescription.ts"
 import { type HardwareModule, type HardwareSource, hardwareSource, moduleFrame, modulePoses } from "../core/hardwareFiles.ts"
-import { FILE_INFO_TYPE } from "../core/fileInfo.ts"
+import { FILE_TYPE } from "../core/fileMessage.ts"
 import { rendering } from "../core/render/rendering.ts"
 import { applyMeshStyle } from "../core/render/meshStyle.ts"
 import { claimSceneLighting, placed, releaseSceneLighting, type SceneLighting } from "../core/sceneLighting.ts"
@@ -241,7 +241,7 @@ registerLayer<HardwareModelSettings>({
     // posed by tf, link by link: always where tf has it now
     placement: false,
     label: "Hardware (USD per module)",
-    types: [FILE_INFO_TYPE],
+    types: [FILE_TYPE],
     names: ["/hardware_file_response"],
     defaults: { opacity: 1, textures: true },
     create: (context, _topic, settings) => new HardwareModelLayer(context, settings),

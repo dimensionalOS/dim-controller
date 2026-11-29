@@ -5,7 +5,7 @@ import { meshGeometry, meshTextures, meshUris, type TfTree } from "dimos-react/t
 import type { Kinematics } from "./robotDescription.ts"
 import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
-import { decodeFileInfo, encodeFileInfo, FILE_INFO_TYPE, type FileInfo } from "./fileInfo.ts"
+import { decodeFile, encodeFile, FILE_TYPE, type FileMessage } from "./fileMessage.ts"
 import { cachedBytes, knownHash, rememberHash, storeBytes } from "./hardwareCache.ts"
 import { framesFromPrimPaths, usdAssetHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
@@ -17,16 +17,16 @@ import type { TfGraph } from "./tf.ts"
 /** the name every HardwareModule serves its USD as */
 export const HARDWARE_USD = "hardware.usda"
 /** every module's answers, at any depth (zenoh's `**` also matches none: the top level's) */
-export const HARDWARE_RESPONSES = dimosKey("/**/hardware_file_response", FILE_INFO_TYPE)
+export const HARDWARE_RESPONSES = dimosKey("/**/hardware_file_response", FILE_TYPE)
 /** the layer list's one entry for all modules (the top level's response topic, listed whether or not it exists) */
-export const HARDWARE_TOPIC = dimosKey("/hardware_file_response", FILE_INFO_TYPE)
+export const HARDWARE_TOPIC = dimosKey("/hardware_file_response", FILE_TYPE)
 
 /** where the module in `namespace` takes requests ("" = the top level) */
-export const requestKey = (namespace: string) => dimosKey(`${namespace}/hardware_file_request`, FILE_INFO_TYPE)
+export const requestKey = (namespace: string) => dimosKey(`${namespace}/hardware_file_request`, FILE_TYPE)
 
-/** `dimos/go2/lidar/hardware_file_response/files.FileInfo` → go2/lidar, the top level's → "", anything else → null */
+/** `dimos/go2/lidar/hardware_file_response/files.File` → go2/lidar, the top level's → "", anything else → null */
 export function namespaceOfKey(key: string): string | null {
-    const match = key.match(/^dimos\/(?:(.+)\/)?hardware_file_response\/files\.FileInfo$/)
+    const match = key.match(/^dimos\/(?:(.+)\/)?hardware_file_response\/files\.File$/)
     return match ? (match[1] ?? "") : null
 }
 
@@ -248,7 +248,7 @@ export class HardwareSource {
             if (client && !this.#publishers.has(key)) {
                 this.#publishers.set(key, client.publisher(key, { delivery: "reliable" }))
             }
-            this.#publishers.get(key)?.put(encodeFileInfo({ ts: Date.now() / 1000, uri, ...(sha256 ? { sha256 } : {}) }))
+            this.#publishers.get(key)?.put(encodeFile({ ts: Date.now() / 1000, uri, ...(sha256 ? { sha256 } : {}) }))
         } catch {
             // not connected: the reconnect sends it
         }
@@ -259,9 +259,9 @@ export class HardwareSource {
         if (namespace === null) {
             return
         }
-        let info: FileInfo
+        let info: FileMessage
         try {
-            info = decodeFileInfo(bytes)
+            info = decodeFile(bytes)
         } catch (error) {
             meshLog(`${key}: ${error}`)
             return
@@ -274,21 +274,21 @@ export class HardwareSource {
     }
 
     /** An announcement (header only), an unchanged reply (header only) or the USD itself: a hash not drawn replaces what's drawn there. */
-    async #onUsd(namespace: string, info: FileInfo) {
+    async #onUsd(namespace: string, info: FileMessage) {
         this.#outstanding.delete(nameKey(namespace, HARDWARE_USD))
         const sha256 = info.sha256 ?? null
         const drawn = this.state.get().modules.get(namespace)
         if (!this.#users || (drawn?.sha256 === sha256 && (drawn.description || drawn.problem))) {
             return
         }
-        if (!sha256 && !info.content) {
+        if (!sha256 && !info.data) {
             this.#sayUnservable(namespace, HARDWARE_USD)
             this.#setModule(blank(namespace, null, `${namespace || "the top level"} names ${HARDWARE_USD} but can't serve it (no pxr there?)`))
             return
         }
         this.#setModule(blank(namespace, sha256))
         const current = () => this.state.get().modules.get(namespace)?.sha256 === sha256 && !this.state.get().modules.get(namespace)?.description
-        if (!info.content) {
+        if (!info.data) {
             const kept = await cachedBytes(sha256!) ?? await this.#fromBackend(sha256!)
             if (current()) {
                 if (kept) {
@@ -299,12 +299,12 @@ export class HardwareSource {
             }
             return
         }
-        if (sha256 && await verified(sha256, info.content)) {
-            await storeBytes(sha256, info.content)
+        if (sha256 && await verified(sha256, info.data)) {
+            await storeBytes(sha256, info.data)
             await rememberHash(namespace, HARDWARE_USD, sha256)
         }
         if (current()) {
-            this.#useUsd(namespace, sha256, info.content)
+            this.#useUsd(namespace, sha256, info.data)
         }
     }
 
@@ -405,18 +405,18 @@ export class HardwareSource {
         }
     }
 
-    async #onAsset(namespace: string, info: FileInfo) {
+    async #onAsset(namespace: string, info: FileMessage) {
         const sha256 = info.sha256 ?? null
         // another page's answer, or a file nothing here waits for
         if (!this.#isWanted(namespace, info.uri) && !(sha256 && this.#waiting.has(sha256))) {
             return
         }
         this.#outstanding.delete(nameKey(namespace, info.uri))
-        if (!sha256 && !info.content) {
+        if (!sha256 && !info.data) {
             this.#onUnservable(namespace, info.uri)
             return
         }
-        if (!info.content) {
+        if (!info.data) {
             const kept = sha256 ? await cachedBytes(sha256) : null
             if (kept) {
                 this.#deliver(namespace, info.uri, sha256, kept)
@@ -425,11 +425,11 @@ export class HardwareSource {
             }
             return
         }
-        if (sha256 && await verified(sha256, info.content)) {
-            storeBytes(sha256, info.content)
+        if (sha256 && await verified(sha256, info.data)) {
+            storeBytes(sha256, info.data)
             rememberHash(namespace, info.uri, sha256)
         }
-        this.#deliver(namespace, info.uri, sha256, info.content)
+        this.#deliver(namespace, info.uri, sha256, info.data)
     }
 
     /** decodes the bytes once and hands them to this module file and every other one waiting for the same hash */

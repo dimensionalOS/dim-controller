@@ -7,7 +7,7 @@ import { Kinematics } from "dimos-react/three"
 import { TfGraph } from "../src/core/tf.ts"
 import { Store } from "../src/core/store.ts"
 import type { Connection, ConnectionState } from "../src/core/transport.ts"
-import { decodeFileInfo, encodeFileInfo, type FileInfo } from "../src/core/fileInfo.ts"
+import { decodeFile, encodeFile, type FileMessage } from "../src/core/fileMessage.ts"
 import { cachedBytes, resetHardwareCache } from "../src/core/hardwareCache.ts"
 import { forgetFrames, setActiveNamespace } from "../src/core/namespace.ts"
 import { framePrefixes, HARDWARE_RESPONSES, HARDWARE_USD, HardwareSource, moduleFrame, modulePoses, namespaceOfKey, requestKey } from "../src/core/hardwareFiles.ts"
@@ -117,17 +117,17 @@ async function bus(modules: Record<string, Files>) {
             }
         }
     }
-    const requests: { namespace: string; info: FileInfo }[] = []
+    const requests: { namespace: string; info: FileMessage }[] = []
     let onResponse: ((message: { key: string; bytes: Uint8Array }) => void) | null = null
-    const respond = (namespace: string, info: FileInfo) =>
-        setTimeout(() => onResponse?.({ key: `dimos/${namespace ? `${namespace}/` : ""}hardware_file_response/files.FileInfo`, bytes: encodeFileInfo(info) }))
+    const respond = (namespace: string, info: FileMessage) =>
+        setTimeout(() => onResponse?.({ key: `dimos/${namespace ? `${namespace}/` : ""}hardware_file_response/files.File`, bytes: encodeFile(info) }))
     const connection = {
         client: {
             publisher: (key: string) => ({
                 put(bytes: Uint8Array) {
-                    const namespace = key.replace(/^dimos\/?/, "").replace(/\/?hardware_file_request\/files\.FileInfo$/, "")
+                    const namespace = key.replace(/^dimos\/?/, "").replace(/\/?hardware_file_request\/files\.File$/, "")
                     assertEquals(requestKey(namespace), key)
-                    const info = decodeFileInfo(bytes)
+                    const info = decodeFile(bytes)
                     requests.push({ namespace, info })
                     const file = modules[namespace]?.get(info.uri)
                     if (file === null) {
@@ -138,7 +138,7 @@ async function bus(modules: Record<string, Files>) {
                         return
                     }
                     const sha = hashes.get(file)!
-                    respond(namespace, { ts: 1, uri: info.uri, sha256: sha, mtime: 1, ...(info.sha256 === sha ? {} : { content: file }) })
+                    respond(namespace, { ts: 1, uri: info.uri, sha256: sha, ...(info.sha256 === sha ? {} : { data: file }) })
                 },
                 close() {},
             }),
@@ -156,7 +156,7 @@ async function bus(modules: Record<string, Files>) {
     const restart = async (namespace: string, uri: string, bytes: Uint8Array) => {
         modules[namespace].set(uri, bytes)
         hashes.set(bytes, await sha256(bytes))
-        respond(namespace, { ts: 2, uri, sha256: hashes.get(bytes), mtime: 2 })
+        respond(namespace, { ts: 2, uri, sha256: hashes.get(bytes) })
     }
     return { connection, requests, restart }
 }
@@ -170,15 +170,15 @@ function robotTf(): TfGraph {
     return tf
 }
 
-const usdRequests = (requests: { namespace: string; info: FileInfo }[]) => requests.filter((request) => request.info.uri === HARDWARE_USD)
+const usdRequests = (requests: { namespace: string; info: FileMessage }[]) => requests.filter((request) => request.info.uri === HARDWARE_USD)
 const loaded = (source: HardwareSource, namespace: string) => source.state.get().modules.get(namespace)?.geometries.size ?? 0
 
 Deno.test("pure parts: a response's namespace from its key, a frame's candidate namespaces, a link's frame", () => {
-    assertEquals(namespaceOfKey("dimos/go2/lidar/hardware_file_response/files.FileInfo"), "go2/lidar")
-    assertEquals(namespaceOfKey("dimos/hardware_file_response/files.FileInfo"), "")
+    assertEquals(namespaceOfKey("dimos/go2/lidar/hardware_file_response/files.File"), "go2/lidar")
+    assertEquals(namespaceOfKey("dimos/hardware_file_response/files.File"), "")
     assertEquals(namespaceOfKey("dimos/go2/file_info/files.File"), null)
-    assertEquals(requestKey("go2/lidar"), "dimos/go2/lidar/hardware_file_request/files.FileInfo")
-    assertEquals(requestKey(""), "dimos/hardware_file_request/files.FileInfo")
+    assertEquals(requestKey("go2/lidar"), "dimos/go2/lidar/hardware_file_request/files.File")
+    assertEquals(requestKey(""), "dimos/hardware_file_request/files.File")
     assertEquals(framePrefixes("a/b/link"), ["a/b", "a", ""])
     assertEquals(framePrefixes("base_link"), [""])
     assertEquals(moduleFrame("go2/lidar/base_link"), "go2/lidar/base_link", "a served USD's link names are already tf's")
@@ -199,7 +199,7 @@ Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1 && loaded(source, "go2/lidar") === 1)
         assertEquals(usdRequests(requests).map((request) => request.namespace).sort(), ["", "go2", "go2/lidar"], "every prefix of every frame, each once")
-        assertEquals(usdRequests(requests).every((request) => request.info.sha256 === undefined && request.info.content === undefined), true, "nothing cached yet: plain header requests")
+        assertEquals(usdRequests(requests).every((request) => request.info.sha256 === undefined && request.info.data === undefined), true, "nothing cached yet: plain header requests")
         assertEquals([...source.state.get().modules.keys()].sort(), ["go2", "go2/lidar"], "the top level never answered, so it has no module")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "links by their prim paths, which are their tf frames, not by displayName")
         assertEquals(tf.kindOf("go2/base_link", "go2/lidar/base_link"), "hardware", "both ends are prims of loaded USDs")
@@ -284,8 +284,8 @@ Deno.test("a file whose bytes aren't the hash it came with is drawn but not cach
         // the module claims the USD's hash for the other bytes
         const lying = { ...connection, subscribe: (key: string, options: unknown, callback: (message: { key: string; bytes: Uint8Array }) => void) =>
             connection.subscribe(key, options as never, (message) => {
-                const info = decodeFileInfo(message.bytes)
-                callback(info.uri === MESH_NAME ? { ...message, bytes: encodeFileInfo({ ...info, sha256: MESH_HASH }) } : message)
+                const info = decodeFile(message.bytes)
+                callback(info.uri === MESH_NAME ? { ...message, bytes: encodeFile({ ...info, sha256: MESH_HASH }) } : message)
             }) } as unknown as Connection
         const source = new HardwareSource(lying, robotTf())
         const release = source.acquire()

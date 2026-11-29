@@ -1,10 +1,10 @@
 //! Each dimos HardwareModule's hardware.usda and the files it names, kept on disk by sha256 (`<dataDir>/hardware_cache`)
 //! from every hardware_file_response heard on the bus (whoever asked), so a recording can hold them though the page
-//! that asked is long gone. A module answers on `<namespace>/hardware_file_response` with a files.FileInfo
-//! (dimos/msgs/files/FileInfo.py, byte for byte as the frontend's core/fileInfo.ts), asked on
+//! that asked is long gone. A module answers on `<namespace>/hardware_file_response` with a files.File
+//! (dimos/msgs/files/File.py, byte for byte as the frontend's core/fileMessage.ts), asked on
 //! `<namespace>/hardware_file_request` with one naming the uri (and the sha256 already held, If-None-Match style).
 //! A recording's start writes each known module's files into it from here and asks for what's missing; a recording
-//! read back (`load_mcap`) fills the cache from its FileInfo channels, so a replay draws the hardware too.
+//! read back (`load_mcap`) fills the cache from its files.File channels, so a replay draws the hardware too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -14,84 +14,75 @@ use anyhow::{bail, Result};
 
 /// the name every HardwareModule serves its USD as
 pub const HARDWARE_USD: &str = "hardware.usda";
-pub const FILE_INFO_TYPE: &str = "files.FileInfo";
+pub const FILE_TYPE: &str = "files.File";
 /// every module's answers, at any depth (zenoh's `**` also matches none: the top level's)
-pub const RESPONSES: &str = "dimos/**/hardware_file_response/files.FileInfo";
+pub const RESPONSES: &str = "dimos/**/hardware_file_response/files.File";
 
-const HAS_SHA256: u8 = 1;
-const HAS_MTIME: u8 = 2;
-const HAS_CONTENT: u8 = 4;
+// flags in the uri length's top bits, so a File with data and no sha256 is the plain `<ts><uri length><uri><data>`
+const HAS_SHA256: u32 = 1 << 31;
+const NO_DATA: u32 = 1 << 30;
+const URI_LENGTH: u32 = NO_DATA - 1;
 
 #[derive(Clone, Debug, PartialEq, Default)]
-pub struct FileInfo {
+pub struct FileMessage {
     /// seconds since the epoch the message was made
     pub ts: f64,
     /// relative to the module that serves it
     pub uri: String,
     /// `sha256:<64 hex>`
     pub sha256: Option<String>,
-    pub mtime: Option<f64>,
     /// None: a header only
-    pub content: Option<Vec<u8>>,
+    pub data: Option<Vec<u8>>,
 }
 
-/// `<f64 ts><u8 flags><u32 uri length><uri>[<u16 hash length><hash>][<f64 mtime>][content: the rest]`, little-endian.
-pub fn encode_file_info(info: &FileInfo) -> Vec<u8> {
-    let mut out = Vec::with_capacity(32 + info.uri.len() + info.content.as_ref().map_or(0, Vec::len));
-    out.extend_from_slice(&info.ts.to_le_bytes());
-    let flags = if info.sha256.is_some() { HAS_SHA256 } else { 0 } | if info.mtime.is_some() { HAS_MTIME } else { 0 } | if info.content.is_some() { HAS_CONTENT } else { 0 };
-    out.push(flags);
-    out.extend_from_slice(&(info.uri.len() as u32).to_le_bytes());
-    out.extend_from_slice(info.uri.as_bytes());
-    if let Some(hash) = &info.sha256 {
+/// `<f64 ts><u32 uri length | flags><uri>[<u16 hash length><hash>][data: the rest]`, little-endian.
+pub fn encode_file(file: &FileMessage) -> Vec<u8> {
+    let mut out = Vec::with_capacity(32 + file.uri.len() + file.data.as_ref().map_or(0, Vec::len));
+    out.extend_from_slice(&file.ts.to_le_bytes());
+    let flags = if file.sha256.is_some() { HAS_SHA256 } else { 0 } | if file.data.is_none() { NO_DATA } else { 0 };
+    out.extend_from_slice(&(file.uri.len() as u32 | flags).to_le_bytes());
+    out.extend_from_slice(file.uri.as_bytes());
+    if let Some(hash) = &file.sha256 {
         out.extend_from_slice(&(hash.len() as u16).to_le_bytes());
         out.extend_from_slice(hash.as_bytes());
     }
-    if let Some(mtime) = info.mtime {
-        out.extend_from_slice(&mtime.to_le_bytes());
-    }
-    if let Some(content) = &info.content {
-        out.extend_from_slice(content);
+    if let Some(data) = &file.data {
+        out.extend_from_slice(data);
     }
     out
 }
 
-pub fn decode_file_info(bytes: &[u8]) -> Result<FileInfo> {
+pub fn decode_file(bytes: &[u8]) -> Result<FileMessage> {
     let need = |at: usize, length: usize| -> Result<()> {
         if at + length > bytes.len() {
-            bail!("files.FileInfo cut short: {} bytes, its header needs {}", bytes.len(), at + length);
+            bail!("files.File cut short: {} bytes, its header needs {}", bytes.len(), at + length);
         }
         Ok(())
     };
-    need(0, 13)?;
+    need(0, 12)?;
     let ts = f64::from_le_bytes(bytes[0..8].try_into()?);
-    let flags = bytes[8];
-    let uri_length = u32::from_le_bytes(bytes[9..13].try_into()?) as usize;
-    need(13, uri_length)?;
-    let uri = String::from_utf8_lossy(&bytes[13..13 + uri_length]).into_owned();
-    let mut at = 13 + uri_length;
-    let mut info = FileInfo { ts, uri, ..Default::default() };
-    if flags & HAS_SHA256 != 0 {
+    let length = u32::from_le_bytes(bytes[8..12].try_into()?);
+    let uri_length = (length & URI_LENGTH) as usize;
+    need(12, uri_length)?;
+    let uri = String::from_utf8_lossy(&bytes[12..12 + uri_length]).into_owned();
+    let mut at = 12 + uri_length;
+    let mut file = FileMessage { ts, uri, ..Default::default() };
+    if length & HAS_SHA256 != 0 {
         need(at, 2)?;
         let length = u16::from_le_bytes(bytes[at..at + 2].try_into()?) as usize;
         need(at + 2, length)?;
-        info.sha256 = Some(String::from_utf8_lossy(&bytes[at + 2..at + 2 + length]).into_owned());
+        file.sha256 = Some(String::from_utf8_lossy(&bytes[at + 2..at + 2 + length]).into_owned());
         at += 2 + length;
     }
-    if flags & HAS_MTIME != 0 {
-        need(at, 8)?;
-        info.mtime = Some(f64::from_le_bytes(bytes[at..at + 8].try_into()?));
-        at += 8;
+    if length & NO_DATA == 0 {
+        file.data = Some(bytes[at..].to_vec());
     }
-    if flags & HAS_CONTENT != 0 {
-        info.content = Some(bytes[at..].to_vec());
-    }
-    Ok(info)
+    Ok(file)
 }
 
-/// `dimos/go2/lidar/hardware_file_response/files.FileInfo` → go2/lidar, the top level's → "", anything else → None.
+/// `dimos/go2/lidar/hardware_file_response/files.File` → go2/lidar, the top level's → "", anything else → None.
 pub fn namespace_of_key(key: &str) -> Option<String> {
-    let rest = key.strip_prefix("dimos/")?.strip_suffix("hardware_file_response/files.FileInfo")?;
+    let rest = key.strip_prefix("dimos/")?.strip_suffix("hardware_file_response/files.File")?;
     if rest.is_empty() {
         return Some(String::new());
     }
@@ -99,7 +90,7 @@ pub fn namespace_of_key(key: &str) -> Option<String> {
 }
 
 fn under(namespace: &str, name: &str) -> String {
-    if namespace.is_empty() { format!("dimos/{name}/{FILE_INFO_TYPE}") } else { format!("dimos/{namespace}/{name}/{FILE_INFO_TYPE}") }
+    if namespace.is_empty() { format!("dimos/{name}/{FILE_TYPE}") } else { format!("dimos/{namespace}/{name}/{FILE_TYPE}") }
 }
 
 /// where the module in `namespace` takes requests ("" = the top level)
@@ -195,34 +186,34 @@ impl HardwareCache {
     }
 
     /// A response heard on `key`: its bytes kept by hash, its name and hash remembered for the module. Returns the
-    /// module's namespace and the FileInfo when it was a hardware_file_response.
-    pub fn heard(&self, key: &str, payload: &[u8]) -> Option<(String, FileInfo)> {
+    /// module's namespace and the files.File when it was a hardware_file_response.
+    pub fn heard(&self, key: &str, payload: &[u8]) -> Option<(String, FileMessage)> {
         let namespace = namespace_of_key(key)?;
-        let info = decode_file_info(payload).ok()?;
-        let sha256 = info.sha256.clone()?;
-        if let (Some(content), Some(path)) = (&info.content, self.path_of(&sha256)) {
+        let file = decode_file(payload).ok()?;
+        let sha256 = file.sha256.clone()?;
+        if let (Some(data), Some(path)) = (&file.data, self.path_of(&sha256)) {
             if !path.exists() {
                 let _ = std::fs::create_dir_all(&self.dir);
                 // written aside and renamed, so a reader never sees half a file
                 let partial = path.with_extension("partial");
-                if std::fs::write(&partial, content).is_ok() {
+                if std::fs::write(&partial, data).is_ok() {
                     let _ = std::fs::rename(&partial, &path);
                 }
             }
         }
-        self.modules.lock().unwrap().entry(namespace.clone()).or_default().files.insert(info.uri.clone(), sha256);
-        Some((namespace, info))
+        self.modules.lock().unwrap().entry(namespace.clone()).or_default().files.insert(file.uri.clone(), sha256);
+        Some((namespace, file))
     }
 
     pub fn modules(&self) -> BTreeMap<String, Module> {
         self.modules.lock().unwrap().clone()
     }
 
-    /// A module's file as its module answers it (content from the cache), or None when its bytes aren't here.
+    /// A module's file as its module answers it (data from the cache), or None when its bytes aren't here.
     pub fn response(&self, namespace: &str, uri: &str) -> Option<Vec<u8>> {
         let sha256 = self.modules.lock().unwrap().get(namespace)?.files.get(uri)?.clone();
-        let content = self.bytes(&sha256)?;
-        Some(encode_file_info(&FileInfo { ts: crate::record::now_nanos() as f64 / 1e9, uri: uri.into(), sha256: Some(sha256), mtime: None, content: Some(content) }))
+        let data = self.bytes(&sha256)?;
+        Some(encode_file(&FileMessage { ts: crate::record::now_nanos() as f64 / 1e9, uri: uri.into(), sha256: Some(sha256), data: Some(data) }))
     }
 
     /// The files of `namespace` a recording should hold and this cache can't give: its hardware.usda when it isn't
@@ -246,18 +237,18 @@ impl HardwareCache {
     }
 }
 
-/// Every FileInfo a recording holds on a hardware_file_response channel, into the cache; returns how many.
+/// Every files.File a recording holds on a hardware_file_response channel, into the cache; returns how many.
 pub fn load_mcap(cache: &HardwareCache, path: &Path) -> Result<usize> {
     let bytes = std::fs::read(path)?;
     let mut loaded = 0;
     for message in mcap::MessageStream::new(&bytes)? {
         let message = message?;
         let channel = &message.channel;
-        let is_file_info = channel.metadata.get("lcm_type").is_some_and(|kind| kind == FILE_INFO_TYPE);
+        let is_file = channel.metadata.get("lcm_type").is_some_and(|kind| kind == FILE_TYPE);
         let Some(topic) = channel.topic.strip_suffix("hardware_file_response") else {
             continue;
         };
-        if !is_file_info {
+        if !is_file {
             continue;
         }
         let namespace = topic.trim_matches('/');
@@ -288,29 +279,35 @@ mod tests {
         )
     }
 
-    /// FileInfo as dimos's FileInfo.py encodes it (the frontend's fileInfo.test.ts holds the same bytes).
+    /// files.File as dimos's File.py encodes it (the frontend's fileMessage.test.ts holds the same layout).
     #[test]
-    fn file_info_reads_and_writes_dimos_s_layout() {
-        let info = FileInfo { ts: 1.5, uri: "a/b.stl".into(), sha256: Some(HASH_A.into()), mtime: Some(2.0), content: Some(vec![1, 2, 3]) };
-        let bytes = encode_file_info(&info);
-        assert_eq!(&bytes[..9], &[0, 0, 0, 0, 0, 0, 0xf8, 0x3f, 7]);
-        assert_eq!(decode_file_info(&bytes).unwrap(), info);
-        let header = FileInfo { ts: 0.0, uri: "x".into(), ..Default::default() };
-        assert_eq!(decode_file_info(&encode_file_info(&header)).unwrap(), header);
-        assert!(decode_file_info(&bytes[..12]).is_err());
-        // an empty file is content, not a header
-        let empty = FileInfo { content: Some(vec![]), ..header };
-        assert_eq!(decode_file_info(&encode_file_info(&empty)).unwrap().content, Some(vec![]));
+    fn file_reads_and_writes_dimos_s_layout() {
+        let hex = |bytes: &[u8]| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        let hash = format!("sha256:{}", "ab".repeat(32));
+        let file = FileMessage { ts: 1.5, uri: "a/b.stl".into(), sha256: Some(hash.clone()), data: Some(vec![1, 2, 3]) };
+        let bytes = encode_file(&file);
+        assert_eq!(hex(&bytes), format!("000000000000f83f07000080612f622e73746c47007368613235363a{}010203", "6162".repeat(32)));
+        assert_eq!(decode_file(&bytes).unwrap(), file);
+        // data and no sha256: the plain `<ts><uri length><uri><data>`
+        let plain = FileMessage { sha256: None, ..file };
+        assert_eq!(hex(&encode_file(&plain)), "000000000000f83f07000000612f622e73746c010203");
+        let header = FileMessage { ts: 0.0, uri: "x".into(), sha256: Some(hash), data: None };
+        assert_eq!(hex(&encode_file(&header)), format!("0000000000000000010000c07847007368613235363a{}", "6162".repeat(32)));
+        assert_eq!(decode_file(&encode_file(&header)).unwrap(), header);
+        assert!(decode_file(&bytes[..12]).is_err());
+        // an empty file is data, not a header
+        let empty = FileMessage { data: Some(vec![]), ..header };
+        assert_eq!(decode_file(&encode_file(&empty)).unwrap().data, Some(vec![]));
     }
 
     #[test]
     fn keys_namespaces_and_frame_prefixes() {
-        assert_eq!(namespace_of_key("dimos/go2/lidar/hardware_file_response/files.FileInfo"), Some("go2/lidar".into()));
-        assert_eq!(namespace_of_key("dimos/hardware_file_response/files.FileInfo"), Some("".into()));
+        assert_eq!(namespace_of_key("dimos/go2/lidar/hardware_file_response/files.File"), Some("go2/lidar".into()));
+        assert_eq!(namespace_of_key("dimos/hardware_file_response/files.File"), Some("".into()));
         assert_eq!(namespace_of_key("dimos/go2/file_info/files.File"), None);
-        assert_eq!(namespace_of_key("dimos/xhardware_file_response/files.FileInfo"), None);
-        assert_eq!(request_key("go2"), "dimos/go2/hardware_file_request/files.FileInfo");
-        assert_eq!(request_key(""), "dimos/hardware_file_request/files.FileInfo");
+        assert_eq!(namespace_of_key("dimos/xhardware_file_response/files.File"), None);
+        assert_eq!(request_key("go2"), "dimos/go2/hardware_file_request/files.File");
+        assert_eq!(request_key(""), "dimos/hardware_file_request/files.File");
         assert_eq!(response_topic("go2/lidar"), "/go2/lidar/hardware_file_response");
         assert_eq!(frame_prefixes("a/b/link"), vec!["a/b".to_string(), "a".into(), "".into()]);
         assert_eq!(frame_prefixes("base_link"), vec!["".to_string()]);
@@ -329,21 +326,21 @@ mod tests {
         let cache = HardwareCache::new(temp_dir("fill"));
         assert_eq!(cache.missing("go2"), vec![HARDWARE_USD.to_string()], "nothing yet: the USD itself");
         let usd = usd().into_bytes();
-        let answer = |uri: &str, sha256: &str, content: Option<Vec<u8>>| encode_file_info(&FileInfo { ts: 1.0, uri: uri.into(), sha256: Some(sha256.into()), mtime: None, content });
-        assert!(cache.heard("dimos/go2/hardware_file_response/files.FileInfo", &answer(HARDWARE_USD, HASH_USD, Some(usd.clone()))).is_some());
+        let answer = |uri: &str, sha256: &str, data: Option<Vec<u8>>| encode_file(&FileMessage { ts: 1.0, uri: uri.into(), sha256: Some(sha256.into()), data });
+        assert!(cache.heard("dimos/go2/hardware_file_response/files.File", &answer(HARDWARE_USD, HASH_USD, Some(usd.clone()))).is_some());
         assert_eq!(cache.bytes(HASH_USD), Some(usd));
         assert_eq!(cache.missing("go2"), vec!["go2/base/body.stl".to_string(), "go2/head.usda".to_string()]);
         // a header only (an asker that had it): the name is remembered, nothing is stored
-        cache.heard("dimos/go2/hardware_file_response/files.FileInfo", &answer("go2/head.usda", HASH_B, None));
+        cache.heard("dimos/go2/hardware_file_response/files.File", &answer("go2/head.usda", HASH_B, None));
         assert!(!cache.has(HASH_B));
-        cache.heard("dimos/go2/hardware_file_response/files.FileInfo", &answer("go2/base/body.stl", HASH_A, Some(vec![9; 10])));
+        cache.heard("dimos/go2/hardware_file_response/files.File", &answer("go2/base/body.stl", HASH_A, Some(vec![9; 10])));
         assert_eq!(cache.missing("go2"), vec!["go2/head.usda".to_string()], "named (by a header) but its bytes never came");
         // what a recording writes: the module's answer, from the cache
-        let written = decode_file_info(&cache.response("go2", "go2/base/body.stl").unwrap()).unwrap();
-        assert_eq!((written.uri.as_str(), written.sha256.as_deref(), written.content), ("go2/base/body.stl", Some(HASH_A), Some(vec![9; 10])));
+        let written = decode_file(&cache.response("go2", "go2/base/body.stl").unwrap()).unwrap();
+        assert_eq!((written.uri.as_str(), written.sha256.as_deref(), written.data), ("go2/base/body.stl", Some(HASH_A), Some(vec![9; 10])));
         assert!(cache.response("go2", "go2/head.usda").is_none());
         // a hash that isn't one never names a file
-        cache.heard("dimos/go2/hardware_file_response/files.FileInfo", &answer("evil", "sha256:../../x", Some(vec![1])));
+        cache.heard("dimos/go2/hardware_file_response/files.File", &answer("evil", "sha256:../../x", Some(vec![1])));
         assert!(!cache.has("sha256:../../x"));
         let frames = vec!["go2/base_link".to_string(), "spot/body".to_string()];
         assert_eq!(cache.unknown_namespaces(&frames), BTreeSet::from(["".to_string(), "spot".to_string()]));
