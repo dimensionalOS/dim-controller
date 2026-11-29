@@ -1,5 +1,5 @@
 // HardwareSource (core/hardwareFiles.ts) against a fake gateway and fake HardwareModules answering as dimos's do: found from tf frames, no polling,
-// conditional requests by sha256, an IndexedDB cache that survives a reload, a mesh two modules share fetched once, an announcement replacing a model
+// a file asked for only when the cache lacks the sha256 its USD declares, an IndexedDB cache that survives a reload, a mesh two modules share fetched once, an announcement replacing a model
 import { assert, assertEquals } from "jsr:@std/assert@1"
 import { IDBFactory } from "npm:fake-indexeddb@6.0.0"
 import * as THREE from "three"
@@ -106,19 +106,11 @@ async function withCache(factory: IDBFactory | null, run: () => Promise<void>) {
     }
 }
 
-/** a file a module names; null: named but it can't serve it (it answers a header with no sha256) */
+/** a file a module names; null: named but it can't serve it (it answers with no data) */
 type Files = Map<string, Uint8Array | null>
 
-/** A gateway with HardwareModules on it: each answers on its own namespace as dimos's HardwareModule does (header only when the asker's hash is current, nothing for a uri it doesn't serve). */
-async function bus(modules: Record<string, Files>) {
-    const hashes = new Map<Uint8Array, string>()
-    for (const files of Object.values(modules)) {
-        for (const bytes of files.values()) {
-            if (bytes) {
-                hashes.set(bytes, await sha256(bytes))
-            }
-        }
-    }
+/** A gateway with HardwareModules on it: each answers on its own namespace as dimos's HardwareModule does (the file, or no data for one it names but can't serve; nothing for a uri it doesn't name). */
+function bus(modules: Record<string, Files>) {
     const requests: { namespace: string; info: FileMessage }[] = []
     let onResponse: ((message: { key: string; bytes: Uint8Array }) => void) | null = null
     const respond = (namespace: string, info: FileMessage) =>
@@ -139,8 +131,7 @@ async function bus(modules: Record<string, Files>) {
                     if (!file) {
                         return
                     }
-                    const sha = hashes.get(file)!
-                    respond(namespace, { ts: 1, uri: info.uri, sha256: sha, ...(info.sha256 === sha ? {} : { data: file }) })
+                    respond(namespace, { ts: 1, uri: info.uri, data: file })
                 },
                 close() {},
             }),
@@ -154,11 +145,10 @@ async function bus(modules: Record<string, Files>) {
             }, { ready: () => Promise.resolve() })
         },
     } as unknown as Connection
-    /** the module restarting with this file changed: its header-only announcement */
-    const restart = async (namespace: string, uri: string, bytes: Uint8Array) => {
+    /** the module restarting with this file changed: its announcement, with no data */
+    const restart = (namespace: string, uri: string, bytes: Uint8Array) => {
         modules[namespace].set(uri, bytes)
-        hashes.set(bytes, await sha256(bytes))
-        respond(namespace, { ts: 2, uri, sha256: hashes.get(bytes) })
+        respond(namespace, { ts: 2, uri })
     }
     return { connection, requests, restart }
 }
@@ -214,13 +204,13 @@ Deno.test("a prim's assetInfo version: one sha256 per file it names, in resolved
 
 Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a mesh two modules share fetched once, nothing more without a new frame", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, MESH]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, MESH]]) })
         const tf = robotTf()
         const source = new HardwareSource(connection, tf)
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1 && loaded(source, "go2/lidar") === 1)
         assertEquals(usdRequests(requests).map((request) => request.namespace).sort(), ["", "go2", "go2/lidar"], "every prefix of every frame, each once")
-        assertEquals(usdRequests(requests).every((request) => request.info.sha256 === undefined && request.info.data === undefined), true, "nothing cached yet: plain header requests")
+        assertEquals(requests.every((request) => request.info.data === undefined), true, "requests carry no data")
         assertEquals([...source.state.get().modules.keys()].sort(), ["go2", "go2/lidar"], "the top level never answered, so it has no module")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "links by their prim paths, which are their tf frames, not by displayName")
         assertEquals(tf.kindOf("go2/base_link", "go2/lidar/base_link"), "hardware", "both ends are prims of loaded USDs")
@@ -241,54 +231,55 @@ Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a
     })
 })
 
-Deno.test("a reload: the USD asked for with its cached hash, a header-only reply draws it from the cache, no asset fetched", async () => {
+Deno.test("a reload: the USD asked for again, the mesh whose declared hash is cached never asked for", async () => {
     await withCache(new IDBFactory(), async () => {
         const modules = { "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) }
-        const first = await bus(modules)
+        const first = bus(modules)
         const one = new HardwareSource(first.connection, robotTf())
         const releaseOne = one.acquire()
         await until(() => loaded(one, "go2") === 1)
         releaseOne()
         await wait(20)
         resetHardwareCache()
-        const second = await bus(modules)
+        const second = bus(modules)
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
-        const asked = usdRequests(second.requests).find((request) => request.namespace === "go2")!
-        assertEquals(asked.info.sha256, await sha256(DOG), "conditional: the hash it has")
+        assertEquals(usdRequests(second.requests).filter((request) => request.namespace === "go2").length, 1, "the USD has no declared hash: asked for")
         assertEquals(second.requests.filter((request) => request.info.uri !== HARDWARE_USD), [], "the mesh's hash is cached: never asked for")
         assertEquals(loaded(two, "go2"), 1, "drawn from the cache")
         releaseTwo()
     })
 })
 
-Deno.test("a start announcement with a new hash replaces what's drawn there; the unchanged mesh comes from the cache", async () => {
+Deno.test("an announcement asks for the USD: a changed one replaces what's drawn there, the unchanged mesh from the cache; the same one changes nothing", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests, restart } = await bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
+        const { connection, requests, restart } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
         const old = source.state.get().modules.get("go2")
         const edited = usdBytes(MESH_HASH, { frame: "go2/base_link", note: "# the module restarted with an edited USD" })
         const before = requests.length
-        await restart("go2", HARDWARE_USD, edited)
+        restart("go2", HARDWARE_USD, edited)
         await until(() => source.state.get().modules.get("go2") !== old && loaded(source, "go2") === 1)
         assertEquals(loaded(source, "go2"), 1, "drawn again")
         const now = source.state.get().modules.get("go2")!
-        assertEquals(now.sha256, await sha256(edited), "the announced USD is the one drawn")
+        assertEquals(now.source, new TextDecoder().decode(edited), "the announced USD is the one drawn")
         assertEquals(requests.slice(before).map((request) => request.info.uri), [HARDWARE_USD], "only the new USD fetched: the mesh's hash didn't change")
         const sameAgain = source.state.get().modules.get("go2")
-        await restart("go2", HARDWARE_USD, edited)
+        const beforeSame = requests.length
+        restart("go2", HARDWARE_USD, edited)
         await wait(20)
-        assertEquals(source.state.get().modules.get("go2"), sameAgain, "an announcement of what's drawn changes nothing")
+        assertEquals(requests.slice(beforeSame).map((request) => request.info.uri), [HARDWARE_USD], "asked for again")
+        assertEquals(source.state.get().modules.get("go2"), sameAgain, "the same USD changes nothing")
         release()
     })
 })
 
 Deno.test("no IndexedDB: everything is fetched and still drawn", async () => {
     await withCache(null, async () => {
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
@@ -298,29 +289,48 @@ Deno.test("no IndexedDB: everything is fetched and still drawn", async () => {
     })
 })
 
-Deno.test("a file whose bytes aren't the hash it came with is drawn but not cached", async () => {
+Deno.test("a file whose bytes aren't the hash its USD declares is not drawn, not cached, and said loudly", async () => {
     await withCache(new IDBFactory(), async () => {
-        const wrong = stl(1)
-        const { connection } = await bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, wrong]]) })
-        // the module claims the USD's hash for the other bytes
-        const lying = { ...connection, subscribe: (key: string, options: unknown, callback: (message: { key: string; bytes: Uint8Array }) => void) =>
-            connection.subscribe(key, options as never, (message) => {
-                const info = decodeFile(message.bytes)
-                callback(info.uri === MESH_NAME ? { ...message, bytes: encodeFile({ ...info, sha256: MESH_HASH }) } : message)
-            }) } as unknown as Connection
-        const source = new HardwareSource(lying, robotTf())
-        const release = source.acquire()
-        await until(() => loaded(source, "go2") === 1)
-        assertEquals(loaded(source, "go2"), 1, "drawn")
-        await wait(20)
-        assertEquals(await cachedBytes(MESH_HASH), null, "not kept under a hash it isn't")
-        release()
+        const { connection } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, stl(1)]]) })
+        const errors: unknown[] = []
+        const error = console.error
+        console.error = (...args: unknown[]) => errors.push(args.join(" "))
+        try {
+            const source = new HardwareSource(connection, robotTf())
+            const release = source.acquire()
+            await until(() => !!source.state.get().modules.get("go2")?.unservable.size)
+            await wait(20)
+            assertEquals(loaded(source, "go2"), 0, "not drawn")
+            assertEquals(await cachedBytes(MESH_HASH), null, "not kept under a hash it isn't")
+            assertEquals(errors.length, 1)
+            assert(String(errors[0]).includes(MESH_NAME))
+            release()
+        } finally {
+            console.error = error
+        }
     })
 })
 
-Deno.test("the link coming back: what nobody answered is asked again, a drawn module asked conditionally", async () => {
+Deno.test("a file whose USD declares no hash: asked for on every load, never cached", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
+        const modules = { "go2": new Map([[HARDWARE_USD, usdBytes("", { frame: "go2/base_link" })], [MESH_NAME, MESH]]) }
+        for (let load = 0; load < 2; load++) {
+            resetHardwareCache()
+            const { connection, requests } = bus(modules)
+            const source = new HardwareSource(connection, robotTf())
+            const release = source.acquire()
+            await until(() => loaded(source, "go2") === 1)
+            assertEquals(requests.filter((request) => request.info.uri === MESH_NAME).length, 1, `load ${load}: asked for once`)
+            release()
+            await wait(20)
+        }
+        assertEquals(await cachedBytes(MESH_HASH), null)
+    })
+})
+
+Deno.test("the link coming back: what nobody answered is asked again, a drawn module's USD asked again", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
@@ -331,29 +341,26 @@ Deno.test("the link coming back: what nobody answered is asked again, a drawn mo
         await wait(20)
         const again = usdRequests(requests.slice(before))
         assertEquals(again.map((request) => request.namespace).sort(), ["", "go2", "go2/lidar"], "each once: the two that never answered, and go2 in case it restarted unseen")
-        assertEquals(again.find((request) => request.namespace === "go2")?.info.sha256, await sha256(DOG), "go2 conditionally, with the hash it has")
         await wait(20)
         assertEquals(requests.slice(before).filter((request) => request.info.uri !== HARDWARE_USD), [], "an unchanged USD: nothing fetched again")
         release()
     })
 })
 
-Deno.test("a header with no sha256 is a file named but not servable: given up on, not cached, asked no more", async () => {
+Deno.test("a reply with no data is a file named but not servable: given up on, not cached, asked no more", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, null]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, null]]) })
+        const { connection, requests } = bus({ "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, null]]) })
         const tf = robotTf()
         const source = new HardwareSource(connection, tf)
         const release = source.acquire()
-        await until(() => source.state.get().modules.size === 2 && !!source.state.get().modules.get("go2/lidar")?.unservable.size)
-        const dog = source.state.get().modules.get("go2")!
-        assertEquals([dog.description, dog.problem?.includes("can't serve")], [null, true], "a module without pxr: answered, nothing drawn")
+        await until(() => !!source.state.get().modules.get("go2/lidar")?.unservable.size)
         const lidar = source.state.get().modules.get("go2/lidar")!
         assertEquals([lidar.description?.links.length, [...lidar.unservable], loaded(source, "go2/lidar")], [1, [MESH_NAME], 0])
         await wait(20)
         const before = requests.length
-        tf.set("go2/base_link", "go2/foot", [0, 0, -0.3], identity)
+        tf.set("go2/lidar/base_link", "go2/lidar/foot", [0, 0, -0.3], identity)
         await wait(20)
-        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.info.uri}`), [":hardware.usda"], "go2 answered, so isn't asked again; nor the mesh")
+        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.info.uri}`).sort(), [":hardware.usda", "go2:hardware.usda"], "only the namespaces that never answered; not the mesh")
         assertEquals(await cachedBytes(MESH_HASH), null)
         release()
     })
@@ -364,7 +371,7 @@ Deno.test("a mesh layer's image is fetched by the module, named against the laye
         const layer = new Uint8Array(Deno.readFileSync(new URL("./fixtures/textured.usda", import.meta.url)))
         const name = "arm/base_link/visual_0/geometry/textured.usda"
         const module = usdBytes(await sha256(layer), { frame: "go2/base_link", mesh: name })
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, module], [name, layer]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, module], [name, layer]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => requests.some((request) => request.info.uri.endsWith(".png")))
@@ -383,13 +390,13 @@ const crateFiles = () => new Map([[HARDWARE_USD, CRATE_DOG], [CRATE_NAME, CRATE]
 
 Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, asked for once and cached under the hash its USD declares", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = await bus({ "go2": crateFiles() })
+        const { connection, requests } = bus({ "go2": crateFiles() })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
         const geometry = source.state.get().modules.get("go2")!.geometries.get(CRATE_NAME)!
         assertEquals(geometry.attributes.position.count, 6 * 2 * 3, "pxr's 6 quads, as triangles")
-        assertEquals(requests.filter((request) => request.info.uri === CRATE_NAME).map((request) => request.info.sha256), [undefined], "nothing kept yet: asked plainly, once")
+        assertEquals(requests.filter((request) => request.info.uri === CRATE_NAME).length, 1, "nothing kept yet: asked for once")
         await wait(20)
         assert(await cachedBytes(CRATE_HASH), "kept under its declared hash")
         release()
@@ -399,14 +406,14 @@ Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, asked 
 Deno.test("a reload: a .usdc whose hash the USD declares is drawn from the cache without asking the module", async () => {
     await withCache(new IDBFactory(), async () => {
         const modules = { "go2": crateFiles() }
-        const first = await bus(modules)
+        const first = bus(modules)
         const one = new HardwareSource(first.connection, robotTf())
         const releaseOne = one.acquire()
         await until(() => loaded(one, "go2") === 1)
         releaseOne()
         await wait(20)
         resetHardwareCache()
-        const second = await bus(modules)
+        const second = bus(modules)
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
@@ -424,7 +431,7 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
         const joined = `sha256:${hexes.join(":")}`
         const module = usdBytes(joined, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
         const modules = { "go2": new Map([[HARDWARE_USD, module], [CRATE_NAME, CRATE]]) }
-        const first = await bus(modules)
+        const first = bus(modules)
         const one = new HardwareSource(first.connection, robotTf())
         const releaseOne = one.acquire()
         await until(() => loaded(one, "go2") === 1)
@@ -432,7 +439,7 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
         await wait(20)
         assert(await cachedBytes(CRATE_HASH), "kept under the crate's own hex")
         resetHardwareCache()
-        const second = await bus(modules)
+        const second = bus(modules)
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
@@ -440,13 +447,16 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
         releaseTwo()
     })
     await withCache(new IDBFactory(), async () => {
-        // the order swapped: the crate's bytes don't match the hex now in its place, so it's drawn but not kept
+        // the order swapped: the crate's bytes don't match the hex now in its place, so it's neither drawn nor kept
         const swapped = usdBytes(`sha256:${CRATE_HASH.split(":")[1]}:${MESH_HASH.split(":")[1]}`, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
-        const { connection } = await bus({ "go2": new Map([[HARDWARE_USD, swapped], [CRATE_NAME, CRATE]]) })
+        const { connection } = bus({ "go2": new Map([[HARDWARE_USD, swapped], [CRATE_NAME, CRATE]]) })
         const source = new HardwareSource(connection, robotTf())
+        const error = console.error
+        console.error = () => {}
         const release = source.acquire()
-        await until(() => loaded(source, "go2") === 1)
-        assertEquals(loaded(source, "go2"), 1, "drawn")
+        await until(() => !!source.state.get().modules.get("go2")?.unservable.size)
+        console.error = error
+        assertEquals(loaded(source, "go2"), 0, "not drawn")
         await wait(20)
         assertEquals([await cachedBytes(MESH_HASH), await cachedBytes(CRATE_HASH)], [null, null], "kept under neither hash")
         release()
@@ -455,7 +465,7 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
 
 Deno.test("a replay (no module answers): a .usdc comes from the backend by the hash its USD declares", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection } = await bus({})
+        const { connection } = bus({})
         const source = new HardwareSource(connection, robotTf())
         const DOG_HASH = await sha256(CRATE_DOG)
         const held = new Map([[DOG_HASH, CRATE_DOG], [CRATE_HASH, CRATE]])
@@ -475,7 +485,7 @@ Deno.test("a replay (no module answers): a .usdc comes from the backend by the h
 
 Deno.test("a replay (no module answers): the hardware comes from the backend's cache, which a recording filled", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = await bus({})
+        const { connection, requests } = bus({})
         const tf = robotTf()
         const source = new HardwareSource(connection, tf)
         const DOG_HASH = await sha256(DOG)
@@ -516,7 +526,7 @@ Deno.test("a USD naming a sublayer: the sublayer is asked for, and the USD read 
 )
 `)
         const body = new TextEncoder().encode(usd(MESH_HASH, { frame: "go2/base_link" }).replace(/^#usda 1.0\n\(\n[^)]*\)\n/, "#usda 1.0\n"))
-        const { connection, requests } = await bus({ "go2": new Map([[HARDWARE_USD, root], ["./body.usda", body], [MESH_NAME, MESH]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["./body.usda", body], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
@@ -548,7 +558,7 @@ def Xform "left"
     }
 }
 `)
-        const { connection } = await bus({ "left": new Map([[HARDWARE_USD, named]]) })
+        const { connection } = bus({ "left": new Map([[HARDWARE_USD, named]]) })
         const tf = new TfGraph()
         tf.set("world", "left/arm", [1, 0, 0], identity)
         tf.set("left/arm", "left/cuff", [0, 0, 0.5], identity)

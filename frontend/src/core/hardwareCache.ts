@@ -1,12 +1,10 @@
-// Hardware files (core/hardwareFiles.ts) kept in IndexedDB across reloads: bytes by sha256 (a changed file is a new hash, so nothing is ever stale)
-// and the hash last served for each module's file name, so a reload asks conditionally; without IndexedDB nothing is kept and everything is asked for
+// Hardware files (core/hardwareFiles.ts) kept in IndexedDB across reloads, by the sha256 their USD declares (a changed file is a new hash, so nothing
+// is ever stale); without IndexedDB nothing is kept and everything is asked for
 import { meshLog } from "./meshCache.ts"
 
 const DB_NAME = "dim-controller-hardware-files"
 /** sha256 → the file's bytes */
 const FILES = "files"
-/** `<namespace>\n<uri>` → the sha256 it was last served as */
-const NAMES = "names"
 
 let database: Promise<IDBDatabase | null> | null = null
 
@@ -21,7 +19,6 @@ function openCache(): Promise<IDBDatabase | null> {
             const request = indexedDB.open(DB_NAME, 1)
             request.onupgradeneeded = () => {
                 request.result.createObjectStore(FILES)
-                request.result.createObjectStore(NAMES)
             }
             request.onsuccess = () => resolve(request.result)
             request.onerror = () => {
@@ -67,8 +64,6 @@ async function write(store: string, key: string, value: unknown): Promise<void> 
     })
 }
 
-const nameKey = (namespace: string, uri: string) => `${namespace}\n${uri}`
-
 /** the cached bytes with this sha256, or null */
 export async function cachedBytes(sha256: string): Promise<Uint8Array | null> {
     const bytes = await read<Uint8Array>(FILES, sha256)
@@ -76,11 +71,3 @@ export async function cachedBytes(sha256: string): Promise<Uint8Array | null> {
 }
 
 export const storeBytes = (sha256: string, bytes: Uint8Array) => write(FILES, sha256, bytes)
-
-/** the sha256 this module's file was last served as, or null */
-export async function knownHash(namespace: string, uri: string): Promise<string | null> {
-    const hash = await read<string>(NAMES, nameKey(namespace, uri))
-    return typeof hash === "string" ? hash : null
-}
-
-export const rememberHash = (namespace: string, uri: string, sha256: string) => write(NAMES, nameKey(namespace, uri), sha256)
