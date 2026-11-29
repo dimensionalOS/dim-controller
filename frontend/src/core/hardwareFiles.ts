@@ -1,6 +1,6 @@
 // Each dimos HardwareModule's own USD and assets (dimos/core/hardware_module.py), one model per module namespace, found from tf with no polling
 // A new frame `a/b/link` asks hardware.usda on a/b, a and the top level's hardware_file_request; every answer comes on **/hardware_file_response
-// hardware.usda is asked for at start and on every announcement (a File with no data); any other file only when the cache lacks the sha256 its USD declares
+// hardware.usda is asked for at start and on reconnect, and comes with every announcement; any other file only when the cache lacks the sha256 its USD declares
 import type * as THREE from "three"
 import { meshGeometry, meshTextures, meshUris, type TfTree } from "dimos-react/three"
 import type { Kinematics } from "./robotDescription.ts"
@@ -270,16 +270,17 @@ export class HardwareSource {
         }
     }
 
-    /** An announcement (no data) asks for the USD; the USD itself replaces what's drawn there unless it's the same text. */
+    /** A reply or announcement: the USD replaces what's drawn there unless it's the same text; no data means the module can't serve it. */
     #onUsd(namespace: string, info: FileMessage) {
         if (!this.#users) {
             return
         }
+        this.#outstanding.delete(nameKey(namespace, HARDWARE_USD))
         if (!info.data) {
-            this.#request(namespace, HARDWARE_USD)
+            this.#sayUnservable(namespace, HARDWARE_USD)
+            this.#setModule(blank(namespace, `${namespace || "the top level"} names ${HARDWARE_USD} but can't serve it (no pxr there?)`))
             return
         }
-        this.#outstanding.delete(nameKey(namespace, HARDWARE_USD))
         const text = new TextDecoder().decode(info.data)
         const drawn = this.state.get().modules.get(namespace)
         if (drawn?.source === text && (drawn.description || drawn.problem)) {

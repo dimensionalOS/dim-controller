@@ -145,10 +145,10 @@ function bus(modules: Record<string, Files>) {
             }, { ready: () => Promise.resolve() })
         },
     } as unknown as Connection
-    /** the module restarting with this file changed: its announcement, with no data */
+    /** the module restarting with this file changed: its announcement, carrying the bytes */
     const restart = (namespace: string, uri: string, bytes: Uint8Array) => {
         modules[namespace].set(uri, bytes)
-        respond(namespace, { ts: 2, uri })
+        respond(namespace, { ts: 2, uri, data: bytes })
     }
     return { connection, requests, restart }
 }
@@ -252,7 +252,7 @@ Deno.test("a reload: the USD asked for again, the mesh whose declared hash is ca
     })
 })
 
-Deno.test("an announcement asks for the USD: a changed one replaces what's drawn there, the unchanged mesh from the cache; the same one changes nothing", async () => {
+Deno.test("an announcement carries the USD: a changed one replaces what's drawn there, the unchanged mesh from the cache; the same one changes nothing", async () => {
     await withCache(new IDBFactory(), async () => {
         const { connection, requests, restart } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
@@ -266,12 +266,12 @@ Deno.test("an announcement asks for the USD: a changed one replaces what's drawn
         assertEquals(loaded(source, "go2"), 1, "drawn again")
         const now = source.state.get().modules.get("go2")!
         assertEquals(now.source, new TextDecoder().decode(edited), "the announced USD is the one drawn")
-        assertEquals(requests.slice(before).map((request) => request.info.uri), [HARDWARE_USD], "only the new USD fetched: the mesh's hash didn't change")
+        assertEquals(requests.slice(before), [], "nothing asked: the USD came with the announcement, the mesh's hash didn't change")
         const sameAgain = source.state.get().modules.get("go2")
         const beforeSame = requests.length
         restart("go2", HARDWARE_USD, edited)
         await wait(20)
-        assertEquals(requests.slice(beforeSame).map((request) => request.info.uri), [HARDWARE_USD], "asked for again")
+        assertEquals(requests.slice(beforeSame), [], "nothing asked")
         assertEquals(source.state.get().modules.get("go2"), sameAgain, "the same USD changes nothing")
         release()
     })
@@ -349,18 +349,21 @@ Deno.test("the link coming back: what nobody answered is asked again, a drawn mo
 
 Deno.test("a reply with no data is a file named but not servable: given up on, not cached, asked no more", async () => {
     await withCache(new IDBFactory(), async () => {
-        const { connection, requests } = bus({ "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, null]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, null]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, null]]) })
         const tf = robotTf()
         const source = new HardwareSource(connection, tf)
         const release = source.acquire()
-        await until(() => !!source.state.get().modules.get("go2/lidar")?.unservable.size)
+        await until(() => source.state.get().modules.size === 2 && !!source.state.get().modules.get("go2/lidar")?.unservable.size)
+        const dog = source.state.get().modules.get("go2")!
+        assertEquals([dog.description, dog.problem?.includes("can't serve")], [null, true], "a module without pxr: answered, nothing drawn")
         const lidar = source.state.get().modules.get("go2/lidar")!
         assertEquals([lidar.description?.links.length, [...lidar.unservable], loaded(source, "go2/lidar")], [1, [MESH_NAME], 0])
         await wait(20)
+        assertEquals(usdRequests(requests).filter((request) => request.namespace === "go2").length, 1, "its no-data USD reply is never asked again")
         const before = requests.length
-        tf.set("go2/lidar/base_link", "go2/lidar/foot", [0, 0, -0.3], identity)
+        tf.set("go2/base_link", "go2/foot", [0, 0, -0.3], identity)
         await wait(20)
-        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.info.uri}`).sort(), [":hardware.usda", "go2:hardware.usda"], "only the namespaces that never answered; not the mesh")
+        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.info.uri}`), [":hardware.usda"], "go2 answered, so isn't asked again; nor the mesh")
         assertEquals(await cachedBytes(MESH_HASH), null)
         release()
     })

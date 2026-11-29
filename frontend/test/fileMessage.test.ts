@@ -5,7 +5,7 @@ import { decodeFile, encodeFile, type FileMessage } from "../src/core/fileMessag
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
 const fromHex = (text: string) => new Uint8Array(text.match(/../g)!.map((pair) => parseInt(pair, 16)))
 
-// struct.pack("<dI", ...) by the spec File.py follows (the uri length's bit 30 is "no data"), so both sides read one format
+// what File.py's lcm_encode writes (dimos d51fbbed96), so both sides read one format
 const FILE_FROM_PYTHON = "000000000000f83f0f0000006d65736865732f626173652e6f626a010203"
 const NO_DATA_FROM_PYTHON = "000000000000f83f0d00004068617264776172652e75736461"
 // the old sha256 flag (bit 31), ignored: what follows the uri is the data

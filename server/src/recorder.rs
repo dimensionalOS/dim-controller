@@ -326,9 +326,9 @@ impl State {
                 let Some((namespace, info)) = cache.heard(sample.key_expr().as_str(), &sample.payload().to_bytes()) else {
                     return;
                 };
-                // while recording: a module's USD has what it names that isn't here asked for, its announcement the USD itself
-                if info.uri == hardware::HARDWARE_USD && asking.load(Ordering::Relaxed) {
-                    ask_hardware(&asker, &namespace, if info.data.is_some() { cache.missing(&namespace) } else { vec![info.uri] });
+                // a module's USD while recording: what it names that isn't here is asked for, so the file holds it
+                if info.uri == hardware::HARDWARE_USD && info.data.is_some() && asking.load(Ordering::Relaxed) {
+                    ask_hardware(&asker, &namespace, cache.missing(&namespace));
                 }
             })
             .await
