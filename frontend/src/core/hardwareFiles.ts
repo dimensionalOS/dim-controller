@@ -1,12 +1,13 @@
 // Each dimos HardwareModule's own USD and assets (dimos/core/hardware_module.py), one model per module namespace, found from tf with no polling
 // A new frame `a/b/link` asks hardware.usda on a/b, a and the top level's hardware_file_request; every answer comes on **/hardware_file_response
 // hardware.usda is asked for at start and on reconnect, and comes with every announcement; any other file only when the cache lacks the sha256 its USD declares
+// A request is a std_msgs.String naming the uri; an answer is dimos's files.File (decodeMeshFile's layout), its data empty when the module can't provide the file
 import type * as THREE from "three"
-import { meshGeometry, meshTextures, meshUris, type TfTree } from "dimos-react/three"
+import { decodeMeshFile, meshGeometry, meshTextures, meshUris, type TfTree } from "dimos-react/three"
 import type { Kinematics } from "./robotDescription.ts"
 import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
-import { decodeFile, encodeFile, FILE_TYPE, type FileMessage } from "./fileMessage.ts"
+import { encode } from "./lcm/lcm.ts"
 import { cachedBytes, storeBytes } from "./hardwareCache.ts"
 import { framesFromPrimPaths, reachedBy, usdDeclaredHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
@@ -14,6 +15,15 @@ import { meshLog } from "./meshCache.ts"
 import { stripFrame } from "./namespace.ts"
 import type { RobotDescription } from "./robotDescription.ts"
 import type { TfGraph } from "./tf.ts"
+
+export const FILE_TYPE = "files.File"
+const REQUEST_TYPE = "std_msgs.String"
+
+/** one answer: the file's uri relative to its module, and its bytes (empty: the module can't provide it) */
+interface HardwareFile {
+    uri: string
+    data: Uint8Array
+}
 
 /** the name every HardwareModule serves its USD as */
 export const HARDWARE_USD = "hardware.usda"
@@ -23,7 +33,7 @@ export const HARDWARE_RESPONSES = dimosKey("/**/hardware_file_response", FILE_TY
 export const HARDWARE_TOPIC = dimosKey("/hardware_file_response", FILE_TYPE)
 
 /** where the module in `namespace` takes requests ("" = the top level) */
-export const requestKey = (namespace: string) => dimosKey(`${namespace}/hardware_file_request`, FILE_TYPE)
+export const requestKey = (namespace: string) => dimosKey(`${namespace}/hardware_file_request`, REQUEST_TYPE)
 
 /** `dimos/go2/lidar/hardware_file_response/files.File` → go2/lidar, the top level's → "", anything else → null */
 export function namespaceOfKey(key: string): string | null {
@@ -69,7 +79,7 @@ export interface HardwareModule {
     files: string[]
     /** each file's sha256 as the prim naming it declares (usdDeclaredHashes); a file not in it is always asked for, never cached */
     hashes: Map<string, string>
-    /** files the module names but answered it can't serve (a reply with no data), or whose bytes weren't their declared hash */
+    /** files the module names but answered it can't provide (a reply with empty data), or whose bytes weren't their declared hash */
     unservable: Set<string>
     /** prim path → the tf frame its USD names it by (dimos:frame:* rels); a prim not in it is its path */
     namedFrames: Map<string, string>
@@ -226,7 +236,7 @@ export class HardwareSource {
         const held = await this.#backendUsd(namespace)
         const bytes = held && this.#users && !this.state.get().modules.has(namespace) ? await this.#fromBackend(held) : null
         if (bytes && this.#users && !this.state.get().modules.has(namespace)) {
-            this.#onUsd(namespace, { ts: 0, uri: HARDWARE_USD, data: bytes })
+            this.#onUsd(namespace, { uri: HARDWARE_USD, data: bytes })
         }
     }
 
@@ -245,7 +255,7 @@ export class HardwareSource {
             if (client && !this.#publishers.has(key)) {
                 this.#publishers.set(key, client.publisher(key, { delivery: "reliable" }))
             }
-            this.#publishers.get(key)?.put(encodeFile({ ts: Date.now() / 1000, uri }))
+            this.#publishers.get(key)?.put(encode(REQUEST_TYPE, { data: uri }))
         } catch {
             // not connected: the reconnect sends it
         }
@@ -256,9 +266,11 @@ export class HardwareSource {
         if (namespace === null) {
             return
         }
-        let info: FileMessage
+        let info: HardwareFile
         try {
-            info = decodeFile(bytes)
+            const file = decodeMeshFile(bytes)
+            // a copy, so caching it doesn't keep the whole message
+            info = { uri: file.uri, data: file.data.slice() }
         } catch (error) {
             meshLog(`${key}: ${error}`)
             return
@@ -270,13 +282,13 @@ export class HardwareSource {
         }
     }
 
-    /** A reply or announcement: the USD replaces what's drawn there unless it's the same text; no data means the module can't serve it. */
-    #onUsd(namespace: string, info: FileMessage) {
+    /** A reply or announcement: the USD replaces what's drawn there unless it's the same text; empty data means the module can't serve it. */
+    #onUsd(namespace: string, info: HardwareFile) {
         if (!this.#users) {
             return
         }
         this.#outstanding.delete(nameKey(namespace, HARDWARE_USD))
-        if (!info.data) {
+        if (!info.data.length) {
             this.#sayUnservable(namespace, HARDWARE_USD)
             this.#setModule(blank(namespace, `${namespace || "the top level"} names ${HARDWARE_USD} but can't serve it (no pxr there?)`))
             return
@@ -363,7 +375,7 @@ export class HardwareSource {
         }
     }
 
-    /** a reply with no data (or the wrong bytes): given up on, and another module waiting for the same bytes asks its own */
+    /** a reply with empty data (or the wrong bytes): given up on, and another module waiting for the same bytes asks its own */
     #onUnservable(namespace: string, uri: string) {
         const module = this.state.get().modules.get(namespace)
         if (module?.files.includes(uri)) {
@@ -384,7 +396,7 @@ export class HardwareSource {
         }
     }
 
-    async #onAsset(namespace: string, info: FileMessage) {
+    async #onAsset(namespace: string, info: HardwareFile) {
         const module = this.state.get().modules.get(namespace)
         const sha256 = module ? declaredHash(module, info.uri) : null
         // another page's answer, or a file nothing here waits for
@@ -392,7 +404,7 @@ export class HardwareSource {
             return
         }
         this.#outstanding.delete(nameKey(namespace, info.uri))
-        if (!info.data) {
+        if (!info.data.length) {
             this.#sayUnservable(namespace, info.uri)
             this.#onUnservable(namespace, info.uri)
             return

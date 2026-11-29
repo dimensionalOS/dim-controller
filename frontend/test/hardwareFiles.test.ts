@@ -3,11 +3,11 @@
 import { assert, assertEquals } from "jsr:@std/assert@1"
 import { IDBFactory } from "npm:fake-indexeddb@6.0.0"
 import * as THREE from "three"
-import { Kinematics } from "dimos-react/three"
+import { decodeMeshFile, Kinematics } from "dimos-react/three"
 import { TfGraph } from "../src/core/tf.ts"
 import { Store } from "../src/core/store.ts"
 import type { Connection, ConnectionState } from "../src/core/transport.ts"
-import { decodeFile, encodeFile, type FileMessage } from "../src/core/fileMessage.ts"
+import { decode, encode } from "../src/core/lcm/lcm.ts"
 import { cachedBytes, resetHardwareCache } from "../src/core/hardwareCache.ts"
 import { forgetFrames, setActiveNamespace } from "../src/core/namespace.ts"
 import { reachedBy, usdDeclaredHashes } from "../src/core/usd.ts"
@@ -106,32 +106,42 @@ async function withCache(factory: IDBFactory | null, run: () => Promise<void>) {
     }
 }
 
-/** a file a module names; null: named but it can't serve it (it answers with no data) */
+/** a file a module names; null: named but it can't provide it (it answers with empty data) */
 type Files = Map<string, Uint8Array | null>
 
-/** A gateway with HardwareModules on it: each answers on its own namespace as dimos's HardwareModule does (the file, or no data for one it names but can't serve; nothing for a uri it doesn't name). */
+/** dimos's files.File (dimos/msgs/files/File.py): `<f64 ts><u32 uri length><uri><data>`, little-endian */
+function encodeFile(ts: number, uri: string, data: Uint8Array): Uint8Array {
+    const name = new TextEncoder().encode(uri)
+    const bytes = new Uint8Array(12 + name.length + data.length)
+    const view = new DataView(bytes.buffer)
+    view.setFloat64(0, ts, true)
+    view.setUint32(8, name.length, true)
+    bytes.set(name, 12)
+    bytes.set(data, 12 + name.length)
+    return bytes
+}
+
+type Request = { namespace: string; uri: string }
+
+/** A gateway with HardwareModules on it: each answers on its own namespace as dimos's HardwareModule does (the file, or empty data for one it names but can't provide; nothing for a uri it doesn't name). */
 function bus(modules: Record<string, Files>) {
-    const requests: { namespace: string; info: FileMessage }[] = []
+    const requests: Request[] = []
     let onResponse: ((message: { key: string; bytes: Uint8Array }) => void) | null = null
-    const respond = (namespace: string, info: FileMessage) =>
-        setTimeout(() => onResponse?.({ key: `dimos/${namespace ? `${namespace}/` : ""}hardware_file_response/files.File`, bytes: encodeFile(info) }))
+    const respond = (namespace: string, ts: number, uri: string, data: Uint8Array) =>
+        setTimeout(() => onResponse?.({ key: `dimos/${namespace ? `${namespace}/` : ""}hardware_file_response/files.File`, bytes: encodeFile(ts, uri, data) }))
     const connection = {
         client: {
             publisher: (key: string) => ({
                 put(bytes: Uint8Array) {
-                    const namespace = key.replace(/^dimos\/?/, "").replace(/\/?hardware_file_request\/files\.File$/, "")
+                    const namespace = key.replace(/^dimos\/?/, "").replace(/\/?hardware_file_request\/std_msgs\.String$/, "")
                     assertEquals(requestKey(namespace), key)
-                    const info = decodeFile(bytes)
-                    requests.push({ namespace, info })
-                    const file = modules[namespace]?.get(info.uri)
-                    if (file === null) {
-                        respond(namespace, { ts: 1, uri: info.uri })
+                    const uri = String(decode("std_msgs.String", bytes).data)
+                    requests.push({ namespace, uri })
+                    const file = modules[namespace]?.get(uri)
+                    if (file === undefined) {
                         return
                     }
-                    if (!file) {
-                        return
-                    }
-                    respond(namespace, { ts: 1, uri: info.uri, data: file })
+                    respond(namespace, 1, uri, file ?? new Uint8Array())
                 },
                 close() {},
             }),
@@ -148,7 +158,7 @@ function bus(modules: Record<string, Files>) {
     /** the module restarting with this file changed: its announcement, carrying the bytes */
     const restart = (namespace: string, uri: string, bytes: Uint8Array) => {
         modules[namespace].set(uri, bytes)
-        respond(namespace, { ts: 2, uri, data: bytes })
+        respond(namespace, 2, uri, bytes)
     }
     return { connection, requests, restart }
 }
@@ -162,15 +172,28 @@ function robotTf(): TfGraph {
     return tf
 }
 
-const usdRequests = (requests: { namespace: string; info: FileMessage }[]) => requests.filter((request) => request.info.uri === HARDWARE_USD)
+const usdRequests = (requests: Request[]) => requests.filter((request) => request.uri === HARDWARE_USD)
 const loaded = (source: HardwareSource, namespace: string) => source.state.get().modules.get(namespace)?.geometries.size ?? 0
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+const fromHex = (text: string) => new Uint8Array(text.match(/../g)!.map((pair) => parseInt(pair, 16)))
+
+Deno.test("the wire is dimos main's: a request is String.py's bytes, an answer File.py's (empty data: can't provide)", () => {
+    // String("hardware.usda").lcm_encode(), File("meshes/base.obj", b"\x01\x02\x03", 1.5) and File("hardware.usda", b"", 1.5)
+    assertEquals(hex(encode("std_msgs.String", { data: HARDWARE_USD })), "21bf37099b9d5e150000000e68617264776172652e7573646100")
+    const file = "000000000000f83f0f0000006d65736865732f626173652e6f626a010203"
+    const empty = "000000000000f83f0d00000068617264776172652e75736461"
+    assertEquals(decodeMeshFile(fromHex(file)), { ts: 1.5, uri: "meshes/base.obj", data: new Uint8Array([1, 2, 3]) })
+    assertEquals(decodeMeshFile(fromHex(empty)), { ts: 1.5, uri: HARDWARE_USD, data: new Uint8Array() })
+    assertEquals([hex(encodeFile(1.5, "meshes/base.obj", new Uint8Array([1, 2, 3]))), hex(encodeFile(1.5, HARDWARE_USD, new Uint8Array()))], [file, empty], "the fake modules here answer the same bytes")
+})
 
 Deno.test("pure parts: a response's namespace from its key, a frame's candidate namespaces, a link's frame", () => {
     assertEquals(namespaceOfKey("dimos/go2/lidar/hardware_file_response/files.File"), "go2/lidar")
     assertEquals(namespaceOfKey("dimos/hardware_file_response/files.File"), "")
     assertEquals(namespaceOfKey("dimos/go2/file_info/files.File"), null)
-    assertEquals(requestKey("go2/lidar"), "dimos/go2/lidar/hardware_file_request/files.File")
-    assertEquals(requestKey(""), "dimos/hardware_file_request/files.File")
+    assertEquals(requestKey("go2/lidar"), "dimos/go2/lidar/hardware_file_request/std_msgs.String")
+    assertEquals(requestKey(""), "dimos/hardware_file_request/std_msgs.String")
     assertEquals(framePrefixes("a/b/link"), ["a/b", "a", ""])
     assertEquals(framePrefixes("base_link"), [""])
     assertEquals(moduleFrame("go2/lidar/base_link"), "go2/lidar/base_link", "a served USD's link names are already tf's")
@@ -210,13 +233,12 @@ Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1 && loaded(source, "go2/lidar") === 1)
         assertEquals(usdRequests(requests).map((request) => request.namespace).sort(), ["", "go2", "go2/lidar"], "every prefix of every frame, each once")
-        assertEquals(requests.every((request) => request.info.data === undefined), true, "requests carry no data")
         assertEquals([...source.state.get().modules.keys()].sort(), ["go2", "go2/lidar"], "the top level never answered, so it has no module")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "links by their prim paths, which are their tf frames, not by displayName")
         assertEquals(tf.kindOf("go2/base_link", "go2/lidar/base_link"), "hardware", "both ends are prims of loaded USDs")
         assertEquals(tf.kindOf("world", "go2/base_link"), "imaginary", "world is no module's prim: an estimate")
         assert(tf.isHardwareFrame("go2/lidar"), "every prim counts, not only the rigid bodies")
-        const meshRequests = requests.filter((request) => request.info.uri === MESH_NAME)
+        const meshRequests = requests.filter((request) => request.uri === MESH_NAME)
         assertEquals(meshRequests.length, 1, "one mesh both modules name: asked for once")
         assertEquals(source.state.get().modules.get("go2")?.geometries.get(MESH_NAME), source.state.get().modules.get("go2/lidar")?.geometries.get(MESH_NAME), "and decoded once")
         assertEquals((await cachedBytes(MESH_HASH))?.length, MESH.length, "cached under its sha256")
@@ -246,7 +268,7 @@ Deno.test("a reload: the USD asked for again, the mesh whose declared hash is ca
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
         assertEquals(usdRequests(second.requests).filter((request) => request.namespace === "go2").length, 1, "the USD has no declared hash: asked for")
-        assertEquals(second.requests.filter((request) => request.info.uri !== HARDWARE_USD), [], "the mesh's hash is cached: never asked for")
+        assertEquals(second.requests.filter((request) => request.uri !== HARDWARE_USD), [], "the mesh's hash is cached: never asked for")
         assertEquals(loaded(two, "go2"), 1, "drawn from the cache")
         releaseTwo()
     })
@@ -284,7 +306,7 @@ Deno.test("no IndexedDB: everything is fetched and still drawn", async () => {
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
         assertEquals(loaded(source, "go2"), 1)
-        assertEquals(requests.filter((request) => request.info.uri === MESH_NAME).length, 1)
+        assertEquals(requests.filter((request) => request.uri === MESH_NAME).length, 1)
         release()
     })
 })
@@ -320,7 +342,7 @@ Deno.test("a file whose USD declares no hash: asked for on every load, never cac
             const source = new HardwareSource(connection, robotTf())
             const release = source.acquire()
             await until(() => loaded(source, "go2") === 1)
-            assertEquals(requests.filter((request) => request.info.uri === MESH_NAME).length, 1, `load ${load}: asked for once`)
+            assertEquals(requests.filter((request) => request.uri === MESH_NAME).length, 1, `load ${load}: asked for once`)
             release()
             await wait(20)
         }
@@ -342,12 +364,12 @@ Deno.test("the link coming back: what nobody answered is asked again, a drawn mo
         const again = usdRequests(requests.slice(before))
         assertEquals(again.map((request) => request.namespace).sort(), ["", "go2", "go2/lidar"], "each once: the two that never answered, and go2 in case it restarted unseen")
         await wait(20)
-        assertEquals(requests.slice(before).filter((request) => request.info.uri !== HARDWARE_USD), [], "an unchanged USD: nothing fetched again")
+        assertEquals(requests.slice(before).filter((request) => request.uri !== HARDWARE_USD), [], "an unchanged USD: nothing fetched again")
         release()
     })
 })
 
-Deno.test("a reply with no data is a file named but not servable: given up on, not cached, asked no more", async () => {
+Deno.test("a reply with empty data is a file named but not providable: given up on, not cached, asked no more", async () => {
     await withCache(new IDBFactory(), async () => {
         const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, null]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, null]]) })
         const tf = robotTf()
@@ -363,7 +385,7 @@ Deno.test("a reply with no data is a file named but not servable: given up on, n
         const before = requests.length
         tf.set("go2/base_link", "go2/foot", [0, 0, -0.3], identity)
         await wait(20)
-        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.info.uri}`), [":hardware.usda"], "go2 answered, so isn't asked again; nor the mesh")
+        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.uri}`), [":hardware.usda"], "go2 answered, so isn't asked again; nor the mesh")
         assertEquals(await cachedBytes(MESH_HASH), null)
         release()
     })
@@ -377,9 +399,9 @@ Deno.test("a mesh layer's image is fetched by the module, named against the laye
         const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, module], [name, layer]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
-        await until(() => requests.some((request) => request.info.uri.endsWith(".png")))
+        await until(() => requests.some((request) => request.uri.endsWith(".png")))
         assertEquals(loaded(source, "go2"), 1, "the mesh layer read as a mesh")
-        assertEquals(requests.filter((request) => request.info.uri.endsWith(".png")).map((request) => `${request.namespace}:${request.info.uri}`), ["go2:arm/base_link/visual_0/textures/wood.png"], "its ../textures/wood.png, from the same module")
+        assertEquals(requests.filter((request) => request.uri.endsWith(".png")).map((request) => `${request.namespace}:${request.uri}`), ["go2:arm/base_link/visual_0/textures/wood.png"], "its ../textures/wood.png, from the same module")
         release()
     })
 })
@@ -399,7 +421,7 @@ Deno.test("a mesh prim referencing a .usdc layer is drawn from the crate, asked 
         await until(() => loaded(source, "go2") === 1)
         const geometry = source.state.get().modules.get("go2")!.geometries.get(CRATE_NAME)!
         assertEquals(geometry.attributes.position.count, 6 * 2 * 3, "pxr's 6 quads, as triangles")
-        assertEquals(requests.filter((request) => request.info.uri === CRATE_NAME).length, 1, "nothing kept yet: asked for once")
+        assertEquals(requests.filter((request) => request.uri === CRATE_NAME).length, 1, "nothing kept yet: asked for once")
         await wait(20)
         assert(await cachedBytes(CRATE_HASH), "kept under its declared hash")
         release()
@@ -420,7 +442,7 @@ Deno.test("a reload: a .usdc whose hash the USD declares is drawn from the cache
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
-        assertEquals(second.requests.filter((request) => request.info.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
+        assertEquals(second.requests.filter((request) => request.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
         assertEquals(loaded(two, "go2"), 1, "drawn from the cache")
         releaseTwo()
     })
@@ -446,7 +468,7 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
         const two = new HardwareSource(second.connection, robotTf())
         const releaseTwo = two.acquire()
         await until(() => loaded(two, "go2") === 1)
-        assertEquals(second.requests.filter((request) => request.info.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
+        assertEquals(second.requests.filter((request) => request.uri === CRATE_NAME).length, 0, "a cache hit: never asked")
         releaseTwo()
     })
     await withCache(new IDBFactory(), async () => {
@@ -533,7 +555,7 @@ Deno.test("a USD naming a sublayer: the sublayer is asked for, and the USD read 
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
-        assertEquals(requests.filter((request) => request.info.uri === "./body.usda").length, 1, "the sublayer asked for once")
+        assertEquals(requests.filter((request) => request.uri === "./body.usda").length, 1, "the sublayer asked for once")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "its body drawn from the sublayer")
         release()
     })

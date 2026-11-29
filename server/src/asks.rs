@@ -65,7 +65,7 @@ pub fn encode_string(text: &str) -> Vec<u8> {
     out
 }
 
-fn decode_string(payload: &[u8]) -> Option<String> {
+pub fn decode_string(payload: &[u8]) -> Option<String> {
     let mut reader = Reader::new(payload);
     reader.expect_fingerprint(&STRING_FINGERPRINT).ok()?;
     reader.string().ok()

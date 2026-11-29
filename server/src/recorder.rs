@@ -323,11 +323,11 @@ impl State {
         let responses = session
             .declare_subscriber(hardware::RESPONSES)
             .callback(move |sample| {
-                let Some((namespace, info)) = cache.heard(sample.key_expr().as_str(), &sample.payload().to_bytes()) else {
+                let Some((namespace, uri)) = cache.heard(sample.key_expr().as_str(), &sample.payload().to_bytes()) else {
                     return;
                 };
                 // a module's USD while recording: what it names that isn't here is asked for, so the file holds it
-                if info.uri == hardware::HARDWARE_USD && info.data.is_some() && asking.load(Ordering::Relaxed) {
+                if uri == hardware::HARDWARE_USD && asking.load(Ordering::Relaxed) {
                     ask_hardware(&asker, &namespace, cache.missing(&namespace));
                 }
             })
@@ -783,10 +783,10 @@ impl State {
     }
 }
 
-/// Asks a module for files it has and this doesn't (plain requests: no hash, so each comes back whole).
+/// Asks a module for files it has and this doesn't (a std_msgs.String naming each uri).
 fn ask_hardware(session: &zenoh::Session, namespace: &str, files: Vec<String>) {
     for uri in files {
-        let request = hardware::encode_file(&hardware::FileMessage { ts: record::now_nanos() as f64 / 1e9, uri, ..Default::default() });
+        let request = asks::encode_string(&uri);
         let (session, key) = (session.clone(), hardware::request_key(namespace));
         tokio::spawn(async move {
             let _ = session.put(key, request).await;
@@ -1290,7 +1290,7 @@ mod tests {
     /// written raw on /tf_raw and with one parent per frame on /tf; and the file read back fills a fresh cache.
     #[tokio::test(flavor = "multi_thread")]
     async fn a_recording_holds_the_hardware_files_and_a_rerooted_tf() {
-        use crate::hardware::{decode_file, encode_file, FileMessage, HardwareCache, HARDWARE_USD};
+        use crate::hardware::{encode_file, HardwareCache, HARDWARE_USD};
         use crate::tf_graph::{encode_tf, Edge};
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let mut config = zenoh::Config::default();
@@ -1301,18 +1301,18 @@ mod tests {
         let mesh_hash = crate::hardware::sha256_of(&mesh);
         let usd = format!("#usda 1.0\ndef Xform \"go2\" {{ def Mesh \"m\" ( assetInfo = {{ asset identifier = @go2/body.stl@ string version = \"{mesh_hash}\" }} ) {{ }} }}\n").into_bytes();
         let usd_hash = crate::hardware::sha256_of(&usd);
-        let answer = |uri: &str, data: &[u8]| encode_file(&FileMessage { ts: 1.0, uri: uri.into(), data: Some(data.to_vec()) });
+        let answer = |uri: &str, data: &[u8]| encode_file(1.0, uri, data);
         // the go2 HardwareModule: answers every request on its namespace with the file
         let (answers, files) = (robot.clone(), [(HARDWARE_USD.to_string(), usd.clone()), ("go2/body.stl".to_string(), mesh.clone())]);
         let asked: Arc<Mutex<Vec<String>>> = Arc::default();
         let heard = asked.clone();
         let _module = robot
-            .declare_subscriber("dimos/go2/hardware_file_request/files.File")
+            .declare_subscriber("dimos/go2/hardware_file_request/std_msgs.String")
             .callback(move |sample| {
-                let request = decode_file(&sample.payload().to_bytes()).unwrap();
-                heard.lock().unwrap().push(request.uri.clone());
-                if let Some((_, data)) = files.iter().find(|(uri, _)| *uri == request.uri) {
-                    let (answers, reply) = (answers.clone(), answer(&request.uri, data));
+                let request = crate::asks::decode_string(&sample.payload().to_bytes()).unwrap();
+                heard.lock().unwrap().push(request.clone());
+                if let Some((_, data)) = files.iter().find(|(uri, _)| *uri == request) {
+                    let (answers, reply) = (answers.clone(), answer(&request, data));
                     tokio::spawn(async move { answers.put("dimos/go2/hardware_file_response/files.File", reply).await.unwrap() });
                 }
             })
@@ -1348,7 +1348,7 @@ mod tests {
                 by_topic.entry(format!("{} (cdr)", message.channel.topic)).or_default().push(message.data.to_vec());
             }
         }
-        let files: BTreeSet<String> = by_topic["/go2/hardware_file_response"].iter().map(|data| decode_file(data).unwrap().uri).collect();
+        let files: BTreeSet<String> = by_topic["/go2/hardware_file_response"].iter().map(|data| crate::asks::decode_file(data).unwrap().0).collect();
         assert_eq!(files, BTreeSet::from([HARDWARE_USD.to_string(), "go2/body.stl".to_string()]), "the cached USD and the mesh asked for");
         for topic in ["/tf_static", "/tf_static_raw", "/tf", "/tf_raw"] {
             assert!(by_topic.contains_key(&format!("{topic} (cdr)")), "{topic} written: {:?}", by_topic.keys().collect::<Vec<_>>());
