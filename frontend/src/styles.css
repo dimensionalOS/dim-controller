@@ -740,6 +740,8 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .net-streams .dr-toggle { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; cursor: pointer; }
 .net-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
 .net-stream-name { font-size: 12px; }
+/* a stream's whole key is long and its end says what it is: clip it from the left (… then the end), not the right */
+.net-stream-name, .net-readout .net-name { display: inline-block; max-width: calc(100% - 14px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; vertical-align: bottom; }
 .net-stream-tags { display: block; padding-left: 14px; font: 10px var(--mono); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; }
 .net-stream-tags:empty { display: none; }
 /* how much it uses: a bar under the number, its width and colour (calm → hot) against the busiest stream */

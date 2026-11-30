@@ -322,7 +322,7 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
                                     <td className="net-col-on">{controllable ? <Toggle value={!paused} onChange={(on) => setOverride(overrideKey, { paused: on ? undefined : true })} aria-label={`${paused ? "Resume" : "Pause"} ${streamName(row.key)}`} /> : <span className="dim" title="not a subscription: can't be paused">·</span>}</td>
                                     <td>
                                         <span className="net-swatch" style={{ background: colorOf(row.key === OTHER ? undefined : slots.get(row.key)) }} title="its colour in the chart" />
-                                        <span className="net-stream-name">{streamName(row.key)}</span>
+                                        <span className="net-stream-name"><bdi dir="ltr">{streamName(row.key)}</bdi></span>
                                         <span className="net-stream-tags">{tags.join(" · ")}{measured && <span className="net-stream-video"><span className="net-stream-video-sep"> · </span><LatencyToggle streamKey={row.key} measured={measured} open={open} onToggle={() => toggle(row.key)} inline /></span>}</span>
                                     </td>
                                     <td className="net-col-rate">
@@ -444,7 +444,7 @@ export function NetworkPanel({ app, onGlass }: { app: ViewerApp; onGlass: () => 
                 <div className="net-readout-row strong"><span>{mbpsNumber(hovered.bytesPerSec)} Mbps</span><span>{msNumber(hovered.latencyMs)} ms</span></div>
                 {Array.from({ length: READOUT_STREAMS }, (_, index) => rows[index]).map((row, index) => (
                     <div className="net-readout-row" key={index}>
-                        {row && <><span className="net-key" style={{ background: colorOf(row.key === OTHER ? undefined : slots.get(row.key)) }} /><span className="net-name">{streamName(row.key)}</span><span>{mbps(row.bytesPerSec).toFixed(2)}</span></>}
+                        {row && <><span className="net-key" style={{ background: colorOf(row.key === OTHER ? undefined : slots.get(row.key)) }} /><span className="net-name"><bdi dir="ltr">{streamName(row.key)}</bdi></span><span>{mbps(row.bytesPerSec).toFixed(2)}</span></>}
                     </div>
                 ))}
             </>
