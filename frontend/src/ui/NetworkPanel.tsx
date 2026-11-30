@@ -9,7 +9,8 @@ import type { ViewerApp } from "../core/app.ts"
 import { Fragment, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { assignSlots, averageOf, breakdown, CONTROL, HEARTBEAT, type NetSample, nearestIndex, netSummary, niceCeil, OTHER, RESENT, RTP_HEADERS, stackOf, type StreamShare, streamTable } from "../core/netHistory.ts"
 import { useStore } from "../core/store.ts"
-import { type Consumer, parseKey } from "../core/transport.ts"
+import { type Consumer } from "../core/transport.ts"
+import { toWire } from "../core/namespace.ts"
 import { bandwidthOverrides, DEFAULT_PRIORITY, DEFAULT_TRADEOFF, heatOf, levelOf, PRIORITY_LAST, priorityLabel, setOverride, stepPriority, type StreamOverride } from "../core/bandwidth.ts"
 import { Button, NumberInput, Segmented, Slider, Toggle } from "dimos-react"
 import { Icon } from "./icons.tsx"
@@ -42,8 +43,8 @@ const PART_NAMES: Record<string, string> = {
     [RTP_HEADERS]: "video RTP headers",
     [RESENT]: "video resent (NACK)",
 }
-// a named part, a dimos topic by its name, another key (Desktop's events) by its last two parts
-const streamName = (key: string) => PART_NAMES[key] ?? parseKey(key)?.name ?? `…/${key.split("/").slice(-2).join("/")}`
+// a named part, else the key on the wire, whole (dimos/…, dimos-domains/<run>/…, Desktop's own)
+const streamName = (key: string) => PART_NAMES[key] ?? key
 const colorOf = (slot: number | undefined) => slot === undefined ? "var(--net-other)" : `var(--net-${slot + 1})`
 const spanText = (ms: number) => ms >= 90_000 ? `${Math.round(ms / 60_000)} min` : `${Math.round(ms / 1000)} s`
 const LINK_TEXT: Record<string, { text: string; tone: string }> = {
@@ -187,20 +188,21 @@ function effectiveOf(consumer: Consumer | undefined, override: StreamOverride | 
     }
 }
 
-function PriorityStepper({ streamKey, offset, baseLevel, reliable }: { streamKey: string; offset: number; baseLevel: number; reliable: boolean }) {
+function PriorityStepper({ streamKey, overrideKey, offset, baseLevel, reliable }: { streamKey: string; overrideKey: string; offset: number; baseLevel: number; reliable: boolean }) {
     const name = streamName(streamKey)
     const level = offset <= PRIORITY_LAST ? PRIORITY_LAST : baseLevel + offset
     return (
         <span className={`net-priority ${offset !== 0 ? "set" : ""}`} title={`priority ${priorityLabel(level)}: the page gives it ${priorityLabel(baseLevel)}, ${offset ? `you moved it ${priorityLabel(offset)}` : "as set"} (0: zenoh-gateway's default; when the link is short, each step up halves what it gives up, each step down doubles it; "last" gives up first${reliable ? "; reliable: gives up only once every other stream is at 0, then by priority among the reliable ones" : ""})`}>
-            <button type="button" className="net-step" aria-label={`Lower ${name}'s priority`} disabled={offset <= PRIORITY_LAST} onClick={() => setOverride(streamKey, { priorityOffset: stepPriority(offset, -1) })}>−</button>
+            <button type="button" className="net-step" aria-label={`Lower ${name}'s priority`} disabled={offset <= PRIORITY_LAST} onClick={() => setOverride(overrideKey, { priorityOffset: stepPriority(offset, -1) })}>−</button>
             <span className="net-priority-value" data-testid="net-priority">{priorityLabel(level)}</span>
-            <button type="button" className="net-step" aria-label={`Raise ${name}'s priority`} onClick={() => setOverride(streamKey, { priorityOffset: stepPriority(offset, 1) })}>+</button>
+            <button type="button" className="net-step" aria-label={`Raise ${name}'s priority`} onClick={() => setOverride(overrideKey, { priorityOffset: stepPriority(offset, 1) })}>+</button>
         </span>
     )
 }
 
 /** One stream's advanced options, over the table (it doesn't move anything): what it runs with, the app's value shown as the default. */
 function StreamSettings({ streamKey, consumer, override, onClose }: { streamKey: string; consumer: Consumer | undefined; override: StreamOverride | undefined; onClose: () => void }) {
+    const overrideKey = consumer?.key ?? streamKey
     const base = consumer?.base ?? {}
     const { video, offset, baseLevel, reliable } = effectiveOf(consumer, override)
     const tradeoff = override?.qualityToHzTradeoff ?? base.qualityToHzTradeoff ?? DEFAULT_TRADEOFF
@@ -217,7 +219,7 @@ function StreamSettings({ streamKey, consumer, override, onClose }: { streamKey:
             <div className="net-settings-body">
                 <label className="net-field">
                     <span className="net-field-name">Priority {appText(`${priorityLabel(levelOf(base.bandwidthPriority ?? DEFAULT_PRIORITY))} from the default`)}</span>
-                    <PriorityStepper streamKey={streamKey} offset={offset} baseLevel={baseLevel} reliable={reliable} />
+                    <PriorityStepper streamKey={streamKey} overrideKey={overrideKey} offset={offset} baseLevel={baseLevel} reliable={reliable} />
                 </label>
                 <div className="net-field wide">
                     <span className="net-field-name">Quality ↔ frequency {appText(String(base.qualityToHzTradeoff ?? DEFAULT_TRADEOFF))}</span>
@@ -229,7 +231,7 @@ function StreamSettings({ streamKey, consumer, override, onClose }: { streamKey:
                         aria-label="Quality to frequency tradeoff"
                         format={(value) => value.toFixed(2)}
                         onChange={setDraft}
-                        onCommit={(value) => setOverride(streamKey, { qualityToHzTradeoff: value })}
+                        onCommit={(value) => setOverride(overrideKey, { qualityToHzTradeoff: value })}
                     />
                     <span className="net-field-ends"><span>keep quality, drop Hz</span><span>keep Hz, drop quality</span></span>
                     {!video && !base.encoding && <span className="net-field-note">a raw stream can only drop Hz</span>}
@@ -241,24 +243,24 @@ function StreamSettings({ streamKey, consumer, override, onClose }: { streamKey:
                         label="Delivery"
                         items={[["latest", "Most recent"], ["reliable", "Reliable"]]}
                         value={delivery}
-                        onChange={(value) => !video && setOverride(streamKey, { delivery: value as "latest" | "reliable" })}
+                        onChange={(value) => !video && setOverride(overrideKey, { delivery: value as "latest" | "reliable" })}
                         aria-disabled={video}
                     />
                     <span className="net-field-note">{video ? "video is always the most recent frame" : delivery === "reliable" ? "every message, in order; shrunk only after every other stream, then by priority" : "newest only, never resent; may be thinned"}</span>
                 </div>
                 <label className="net-field">
                     <span className="net-field-name">Max rate {appText(base.maxHz === undefined ? "source rate" : `${base.maxHz} Hz`)}</span>
-                    <NumberInput nullable size="sm" min={0.05} step={1} unit="Hz" placeholder={base.maxHz === undefined ? "source" : String(base.maxHz)} value={override?.maxHz ?? null} onChange={(value) => setOverride(streamKey, { maxHz: value ?? undefined })} aria-label="Max rate (Hz)" />
+                    <NumberInput nullable size="sm" min={0.05} step={1} unit="Hz" placeholder={base.maxHz === undefined ? "source" : String(base.maxHz)} value={override?.maxHz ?? null} onChange={(value) => setOverride(overrideKey, { maxHz: value ?? undefined })} aria-label="Max rate (Hz)" />
                 </label>
                 {video && (
                     <label className="net-field">
                         <span className="net-field-name">Max bitrate {appText(base.maxBitrate === undefined ? "gateway's" : `${base.maxBitrate / 1e6} Mbps`)}</span>
-                        <NumberInput nullable size="sm" min={0.05} step={0.5} precision={2} unit="Mbps" placeholder={base.maxBitrate === undefined ? "auto" : String(base.maxBitrate / 1e6)} value={override?.maxBitrate === undefined ? null : override.maxBitrate / 1e6} onChange={(value) => setOverride(streamKey, { maxBitrate: value === null ? undefined : Math.round(value * 1e6) })} aria-label="Max bitrate (Mbps)" />
+                        <NumberInput nullable size="sm" min={0.05} step={0.5} precision={2} unit="Mbps" placeholder={base.maxBitrate === undefined ? "auto" : String(base.maxBitrate / 1e6)} value={override?.maxBitrate === undefined ? null : override.maxBitrate / 1e6} onChange={(value) => setOverride(overrideKey, { maxBitrate: value === null ? undefined : Math.round(value * 1e6) })} aria-label="Max bitrate (Mbps)" />
                     </label>
                 )}
             </div>
             <div className="net-settings-foot">
-                <Button size="sm" onClick={() => setOverride(streamKey, override?.paused ? { paused: true, priorityOffset: undefined, qualityToHzTradeoff: undefined, delivery: undefined, maxHz: undefined, maxBitrate: undefined } : null)}>Reset to defaults</Button>
+                <Button size="sm" onClick={() => setOverride(overrideKey, override?.paused ? { paused: true, priorityOffset: undefined, qualityToHzTradeoff: undefined, delivery: undefined, maxHz: undefined, maxBitrate: undefined } : null)}>Reset to defaults</Button>
                 <Button size="sm" variant="primary" onClick={onClose}>Done</Button>
             </div>
         </div>
@@ -304,7 +306,8 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
                     <tbody>
                         {table.map((row) => {
                             const consumer = consumers[row.key]
-                            const override = overrides[row.key]
+                            const overrideKey = consumer?.key ?? row.key
+                            const override = overrides[overrideKey]
                             const controllable = !!consumer || !!override
                             const paused = !!override?.paused
                             const { video, offset, baseLevel, reliable } = effectiveOf(consumer, override)
@@ -316,7 +319,7 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
                             return (
                                 <Fragment key={row.key}>
                                 <tr title={row.key} className={paused ? "paused" : ""} data-key={row.key} data-testid="net-consumer">
-                                    <td className="net-col-on">{controllable ? <Toggle value={!paused} onChange={(on) => setOverride(row.key, { paused: on ? undefined : true })} aria-label={`${paused ? "Resume" : "Pause"} ${streamName(row.key)}`} /> : <span className="dim" title="not a subscription: can't be paused">·</span>}</td>
+                                    <td className="net-col-on">{controllable ? <Toggle value={!paused} onChange={(on) => setOverride(overrideKey, { paused: on ? undefined : true })} aria-label={`${paused ? "Resume" : "Pause"} ${streamName(row.key)}`} /> : <span className="dim" title="not a subscription: can't be paused">·</span>}</td>
                                     <td>
                                         <span className="net-swatch" style={{ background: colorOf(row.key === OTHER ? undefined : slots.get(row.key)) }} title="its colour in the chart" />
                                         <span className="net-stream-name">{streamName(row.key)}</span>
@@ -328,7 +331,7 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
                                     </td>
                                     <td className="net-col-video">{measured && <LatencyToggle streamKey={row.key} measured={measured} open={open} onToggle={() => toggle(row.key)} />}</td>
                                     <td className={`net-col-drops ${(drops[row.key]?.perSecond ?? 0) > 0 ? "dropping" : ""}`} title={drops[row.key] ? `${drops[row.key].total} dropped since subscribing` : "no gateway counts for it"}>{drops[row.key]?.perSecond ?? "·"}</td>
-                                    <td className="net-col-priority">{controllable ? <PriorityStepper streamKey={row.key} offset={offset} baseLevel={baseLevel} reliable={reliable} /> : <span className="net-priority" title="not a subscription this page makes: zenoh-gateway's default priority"><span className="net-step-spacer" /><span className="net-priority-value" data-testid="net-priority">{priorityLabel(0)}</span><span className="net-step-spacer" /></span>}</td>
+                                    <td className="net-col-priority">{controllable ? <PriorityStepper streamKey={row.key} overrideKey={overrideKey} offset={offset} baseLevel={baseLevel} reliable={reliable} /> : <span className="net-priority" title="not a subscription this page makes: zenoh-gateway's default priority"><span className="net-step-spacer" /><span className="net-priority-value" data-testid="net-priority">{priorityLabel(0)}</span><span className="net-step-spacer" /></span>}</td>
                                     <td className="net-col-gear">{controllable && <button type="button" className={`net-icon-button ${tags.includes("tuned") ? "set" : ""}`} aria-label={`${streamName(row.key)} settings`} onClick={() => setEditing(row.key)}><Icon name="settings" size={15} /></button>}</td>
                                 </tr>
                                 {open && (
@@ -349,7 +352,7 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
                     </tbody>
                 </table>
             </div>
-            {editing && <StreamSettings streamKey={editing} consumer={consumers[editing]} override={overrides[editing]} onClose={() => setEditing(null)} />}
+            {editing && <StreamSettings streamKey={editing} consumer={consumers[editing]} override={overrides[consumers[editing]?.key ?? editing]} onClose={() => setEditing(null)} />}
         </section>
     )
 }
@@ -407,7 +410,7 @@ export function NetworkPanel({ app, onGlass }: { app: ViewerApp; onGlass: () => 
     const consumers = useStore(app.connection.consumers)
     const drops = useStore(app.connection.drops)
     // the page's subscriptions and every paused stream are listed even without traffic
-    const listed = () => [...new Set([...Object.keys(app.connection.consumers.get()), ...Object.entries(bandwidthOverrides.get()).filter(([, override]) => override.paused).map(([key]) => key)])]
+    const listed = () => [...new Set([...Object.keys(app.connection.consumers.get()), ...Object.entries(bandwidthOverrides.get()).filter(([, override]) => override.paused).map(([key]) => toWire(key))])]
     const [table, setTable] = useState(() => streamTable(history.samples.toArray(), [], TABLE_AVERAGE_SAMPLES, ORDER_SAMPLES, listed()))
     useEffect(() => {
         const charts = setInterval(() => redraw((n) => n + 1), 1000)
@@ -422,7 +425,7 @@ export function NetworkPanel({ app, onGlass }: { app: ViewerApp; onGlass: () => 
         assignSlots(slots, Object.keys(sample.streams).sort(), SLOT_COUNT)
     }
     const summary = netSummary(samples)
-    const latencyOf = (key: string) => ({ video: app.video.latency(key), gateway: gatewayVideoLatency(app.connection.gatewayStats(key)) })
+    const latencyOf = (key: string) => ({ video: app.video.latency(consumers[key]?.key ?? key), gateway: gatewayVideoLatency(app.connection.gatewayStats(key)) })
     const slowest = slowestVideo(Object.values(app.video.latencies()))
     const end = samples.at(-1)?.at ?? 0
     const span = Math.max(60_000, end - (samples[0]?.at ?? end))

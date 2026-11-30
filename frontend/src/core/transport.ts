@@ -6,7 +6,7 @@ import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
 import { NetHistory, wireCounts, type WireCounts } from "./netHistory.ts"
 import { LeaseKeeper, type LeaseClient } from "./lease.ts"
-import { activeDomain, chooseDomain, domainChange, domainOf, hasPlainStreams, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, undomained } from "./namespace.ts"
+import { activeDomain, chooseDomain, domainChange, domainOf, hasPlainStreams, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, toWire, undomained } from "./namespace.ts"
 import { applyOverride, bandwidthOverrides, defaultBandwidthPriority, isVideoOptions, localLinkBandwidth, optionDiff, type StreamOverride, withChanges } from "./bandwidth.ts"
 
 export { Priority }
@@ -113,6 +113,8 @@ export async function transportBytesReceived(peer: RTCPeerConnection | null | un
 
 /** What the page subscribes to on one key (the Network modal's Bandwidth Consumers): every subscription the app holds on it, paused or not. */
 export interface Consumer {
+    /** the page's key for it (the one its bandwidth override and the panels use); the map is by its key on the wire */
+    key: string
     subscriptions: number
     /** the app's own options (the first subscription's), before this viewer's override */
     base: SubscribeOptions
@@ -138,7 +140,7 @@ export class Connection {
     readonly network = new NetHistory()
     /** the page's lease on the keys it sends commands on (core/lease.ts); watching needs none */
     readonly lease = new LeaseKeeper()
-    /** topic key → the page's subscriptions on it (core/bandwidth.ts's overrides apply under each) */
+    /** key on the wire → the page's subscriptions on it (core/bandwidth.ts's overrides apply under each) */
     readonly consumers = new Store<Record<string, Consumer>>({})
     /** what runs (core/runs.ts's RunWatch state): its runId says which run domain is the page's; unset = never leave the one it started in */
     #run: (() => { known: boolean; runId: string | null }) | null = null
@@ -167,12 +169,13 @@ export class Connection {
     #refreshConsumers() {
         const consumers: Record<string, Consumer> = {}
         for (const subscription of this.#subscriptions) {
-            const consumer = consumers[subscription.key]
+            const wire = toWire(subscription.key)
+            const consumer = consumers[wire]
             if (consumer) {
                 consumer.subscriptions++
                 consumer.video ||= subscription.video
             } else {
-                consumers[subscription.key] = { subscriptions: 1, base: subscription.base, video: subscription.video }
+                consumers[wire] = { key: subscription.key, subscriptions: 1, base: subscription.base, video: subscription.video }
             }
         }
         if (JSON.stringify(consumers) !== JSON.stringify(this.consumers.get())) {
