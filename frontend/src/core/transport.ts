@@ -6,7 +6,7 @@ import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
 import { NetHistory, wireCounts, type WireCounts } from "./netHistory.ts"
 import { LeaseKeeper, type LeaseClient } from "./lease.ts"
-import { activeDomain, chooseDomain, domainChange, domainOf, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, undomained } from "./namespace.ts"
+import { activeDomain, chooseDomain, domainChange, domainOf, hasPlainStreams, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, undomained } from "./namespace.ts"
 import { applyOverride, bandwidthOverrides, defaultBandwidthPriority, isVideoOptions, localLinkBandwidth, optionDiff, type StreamOverride, withChanges } from "./bandwidth.ts"
 
 export { Priority }
@@ -252,7 +252,7 @@ export class Connection {
                 }
                 const run = this.#run?.()
                 if (run?.known) {
-                    const next = domainChange([...domainsSeen.keys()], run.runId, domain, now - startedAt, TOPIC_FORGET_MS)
+                    const next = domainChange([...domainsSeen.keys()], run.runId, domain, now - startedAt, TOPIC_FORGET_MS, hasPlainStreams(plain.map((topic) => topic.key), sentKeys))
                     if (next !== null) {
                         chooseDomain(next)
                         return

@@ -100,14 +100,22 @@ export const seenDomains = (keys: string[], sent: ReadonlySet<string> = new Set(
 /** the plain dimos keys this page has sent on (puts, publishers, the lease's publish keys), each tab sending the same kinds */
 export const sentKeys = new Set<string>()
 
+/** whether streams are at plain dimos/ (not Desktop's keys or dimos's RPCs, and not ones this page sends itself) */
+export const hasPlainStreams = (keys: string[], sent: ReadonlySet<string> = new Set()) =>
+    keys.some((key) => key.startsWith("dimos/") && !SPECIAL.test(key) && !sent.has(fromWire(key, active, "")))
+
 /**
  * The run domain the page belongs in: the running run's own (Desktop's /active runId) when it's on the bus; none when a
- * run is running outside any (a plain `dimos run`); with no run known (a host machine whose run started elsewhere, or no
- * Desktop), the current one while it's there, else the newest (run ids start with their date and time).
+ * run is running outside any (a plain `dimos run`) or streams are at plain dimos/ (a robot's own drivers, a board's
+ * fragment); with no run known and nothing plain, the current one while it's there, else the newest (run ids start with
+ * their date and time).
  */
-export function pickDomain(domains: string[], runId: string | null, current: string): string {
+export function pickDomain(domains: string[], runId: string | null, current: string, plainStreams = false): string {
     if (runId) {
         return domains.includes(runId) ? runId : ""
+    }
+    if (plainStreams) {
+        return ""
     }
     if (current && domains.includes(current)) {
         return current
@@ -119,8 +127,8 @@ export function pickDomain(domains: string[], runId: string | null, current: str
  * After a discovery round: the domain to reload under, or null to stay. A page that just came up under a domain whose
  * streams it hasn't heard yet waits `settleMs` (the run may still be starting) before leaving it for none.
  */
-export function domainChange(domains: string[], runId: string | null, current: string, uptimeMs: number, settleMs: number): string | null {
-    const wanted = pickDomain(domains, runId, current)
+export function domainChange(domains: string[], runId: string | null, current: string, uptimeMs: number, settleMs: number, plainStreams = false): string | null {
+    const wanted = pickDomain(domains, runId, current, plainStreams)
     if (wanted === current || (!wanted && current && !domains.includes(current) && uptimeMs < settleMs)) {
         return null
     }

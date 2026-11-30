@@ -1,7 +1,7 @@
 // The robot namespace (core/namespace.ts): keys into it and back, the topics a page sees, the namespaces found, frames
 // stripped on the way in and given back on the way out, and the client that maps every key.
 import { assertEquals } from "jsr:@std/assert@1"
-import { cleanDomain, cleanNamespace, domainChange, domainOf, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
+import { cleanDomain, cleanNamespace, domainChange, domainOf, hasPlainStreams, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
 import { parseKey, type Topic } from "../src/core/transport.ts"
 
 const topic = (key: string) => parseKey(key) as Topic
@@ -160,6 +160,7 @@ Deno.test("run domain: the running run's own when it's there, none for a plain r
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], null, ""), "20261120-101500-go2")
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], null, "20261120-090000-a"), "20261120-090000-a")
     assertEquals(pickDomain([], null, "gone"), "")
+    assertEquals(pickDomain(["20261120-090000-a"], null, "20261120-090000-a", true), "")
 })
 
 Deno.test("run domain: a change reloads, except leaving one the page just came up in before its run has had time to show", () => {
@@ -207,4 +208,12 @@ Deno.test("run domain: a domain only the page's own sends are in (a dead run it 
     const sent = new Set(["dimos/named_locations_request/std_msgs.String"])
     assertEquals(seenDomains(["dimos-domains/old/named_locations_request/std_msgs.String"], sent), [])
     assertEquals(seenDomains(["dimos-domains/old/named_locations_request/std_msgs.String", "dimos-domains/new/odom/nav_msgs.Odometry"], sent), ["new"])
+})
+
+Deno.test("run domain: streams at plain dimos/ (a robot's drivers with no run) take the page out of a leftover run's domain", () => {
+    const sent = new Set(["dimos/named_locations_request/std_msgs.String"])
+    assertEquals(hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"], sent), true)
+    assertEquals(hasPlainStreams(["dimos/named_locations_request/std_msgs.String", "dimos/events/x", "dimos/rpc/stand"], sent), false)
+    assertEquals(domainChange(["old"], null, "old", 2000, 20000, true), "")
+    assertEquals(domainChange(["old"], null, "old", 2000, 20000, false), null)
 })
