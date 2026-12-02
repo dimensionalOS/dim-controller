@@ -233,7 +233,7 @@ mod tests {
     fn usd() -> String {
         let hash_a = sha256_of(BODY);
         format!(
-            "#usda 1.0\ndef Xform \"go2\"\n{{\n    def Mesh \"visual\" (\n        assetInfo = {{\n            asset identifier = @go2/base/body.stl@\n            string version = \"{hash_a}\"\n        }}\n        prepend references = @go2/base/body.stl@\n    )\n    {{\n    }}\n    def Mesh \"other\" ( prepend references = @go2/head.usda@ ) {{ }}\n}}\n"
+            "#usda 1.0\ndef Xform \"go2\"\n{{\n    def Mesh \"visual\" (\n        assetInfo = {{\n            asset identifier = @files/go2/base/body.stl@\n            string version = \"{hash_a}\"\n        }}\n        prepend references = @files/go2/base/body.stl@\n    )\n    {{\n    }}\n    def Mesh \"other\" ( prepend references = @files/go2/head.usda@ ) {{ }}\n}}\n"
         )
     }
 
@@ -246,7 +246,7 @@ mod tests {
         assert_eq!(crate::asks::decode_file(&file), Some(("meshes/base.obj".to_string(), &[1u8, 2, 3][..])));
         assert_eq!(hex(&encode_file(1.5, HARDWARE_USD, &[])), "000000000000f83f09000000726f6f742e75736461", "can't provide: empty data");
         assert_eq!(hex(&crate::asks::encode_string(HARDWARE_USD)), "21bf37099b9d5e150000000a726f6f742e7573646100");
-        assert_eq!(crate::asks::decode_string(&crate::asks::encode_string("go2/base/body.stl")), Some("go2/base/body.stl".to_string()));
+        assert_eq!(crate::asks::decode_string(&crate::asks::encode_string("files/go2/base/body.stl")), Some("files/go2/base/body.stl".to_string()));
         assert!(crate::asks::decode_file(&file[..11]).is_none());
         assert_eq!(sha256_of(b"abc"), "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     }
@@ -268,8 +268,8 @@ mod tests {
     #[test]
     fn a_usd_s_assets_with_their_hashes() {
         let assets = usd_assets(&usd());
-        assert_eq!(assets.get("go2/base/body.stl"), Some(&Some(sha256_of(BODY))));
-        assert_eq!(assets.get("go2/head.usda"), Some(&None));
+        assert_eq!(assets.get("files/go2/base/body.stl"), Some(&Some(sha256_of(BODY))));
+        assert_eq!(assets.get("files/go2/head.usda"), Some(&None));
         assert_eq!(assets.len(), 2);
     }
 
@@ -281,17 +281,17 @@ mod tests {
         let answer = |uri: &str, data: &[u8]| encode_file(1.0, uri, data);
         assert!(cache.heard("dimos/go2/hardware_file_response/files.File", &answer(HARDWARE_USD, &usd)).is_some());
         assert_eq!(cache.bytes(&sha256_of(&usd)), Some(usd), "kept by the hash of its bytes");
-        assert_eq!(cache.missing("go2"), vec!["go2/base/body.stl".to_string(), "go2/head.usda".to_string()]);
+        assert_eq!(cache.missing("go2"), vec!["files/go2/base/body.stl".to_string(), "files/go2/head.usda".to_string()]);
         // empty data (can't provide it): nothing remembered or stored
-        assert!(cache.heard("dimos/go2/hardware_file_response/files.File", &answer("go2/head.usda", &[])).is_none());
-        assert!(!cache.modules()["go2"].files.contains_key("go2/head.usda"));
+        assert!(cache.heard("dimos/go2/hardware_file_response/files.File", &answer("files/go2/head.usda", &[])).is_none());
+        assert!(!cache.modules()["go2"].files.contains_key("files/go2/head.usda"));
         assert!(!cache.has(&sha256_of(&[])));
-        cache.heard("dimos/go2/hardware_file_response/files.File", &answer("go2/base/body.stl", BODY));
-        assert_eq!(cache.missing("go2"), vec!["go2/head.usda".to_string()], "its bytes never came");
+        cache.heard("dimos/go2/hardware_file_response/files.File", &answer("files/go2/base/body.stl", BODY));
+        assert_eq!(cache.missing("go2"), vec!["files/go2/head.usda".to_string()], "its bytes never came");
         // what a recording writes: the module's answer, from the cache
-        let written = cache.response("go2", "go2/base/body.stl").unwrap();
-        assert_eq!(crate::asks::decode_file(&written), Some(("go2/base/body.stl".to_string(), BODY)));
-        assert!(cache.response("go2", "go2/head.usda").is_none());
+        let written = cache.response("go2", "files/go2/base/body.stl").unwrap();
+        assert_eq!(crate::asks::decode_file(&written), Some(("files/go2/base/body.stl".to_string(), BODY)));
+        assert!(cache.response("go2", "files/go2/head.usda").is_none());
         // a hash that isn't one never names a file
         assert!(!cache.has("sha256:../../x"));
         let frames = vec!["go2/base_link".to_string(), "spot/body".to_string()];

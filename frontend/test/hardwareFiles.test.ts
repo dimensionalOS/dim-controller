@@ -32,7 +32,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 /**
  * A module's USD as dimos serves it: its prims nested under the module's namespace, so a link's prim path is its tf
  * frame (`/go2/lidar/base_link` is go2/lidar/base_link); the displayName only a label, which must not name the frame. One
- * mesh named "<prim path>/<file>" relative to the module and hashed in assetInfo.
+ * mesh named "files/<prim path>/<file>" relative to the module and hashed in assetInfo.
  */
 const usd = (hash: string, { frame = "base_link", mesh = MESH_NAME, also = "", note = "" } = {}) => {
     const parts = frame.split("/")
@@ -66,7 +66,7 @@ ${open}
 ${close}`
 }
 
-const MESH_NAME = "arm/base_link/visual_0/arm.stl"
+const MESH_NAME = "files/arm/base_link/visual_0/arm.stl"
 const MESH = stl()
 const MESH_HASH = await sha256(MESH)
 const usdBytes = (...args: Parameters<typeof usd>) => new TextEncoder().encode(usd(...args))
@@ -408,7 +408,7 @@ Deno.test("a mesh layer's image is fetched by the module, named against the laye
 
 // dimos's own layout: the prim references a .usdc mesh layer, which its assetInfo names and hashes; the crate is one of the office's (6 quads)
 const CRATE = new Uint8Array(Deno.readFileSync(new URL("./fixtures/office_box.usdc", import.meta.url)))
-const CRATE_NAME = "meshes/office_box.usdc"
+const CRATE_NAME = "files/meshes/office_box.usdc"
 const CRATE_HASH = await sha256(CRATE)
 const CRATE_DOG = usdBytes(CRATE_HASH, { frame: "go2/base_link", mesh: CRATE_NAME })
 const crateFiles = () => new Map([[HARDWARE_USD, CRATE_DOG], [CRATE_NAME, CRATE]])
@@ -452,9 +452,9 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
     await withCache(new IDBFactory(), async () => {
         const decal = new TextEncoder().encode("a decal the description never draws")
         const hexes = [await sha256(decal), CRATE_HASH].map((hash) => hash.split(":")[1])
-        // "meshes/a_decal.png" sorts before "meshes/office_box.usdc", so its hex comes first
+        // "files/meshes/a_decal.png" sorts before "files/meshes/office_box.usdc", so its hex comes first
         const joined = `sha256:${hexes.join(":")}`
-        const module = usdBytes(joined, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
+        const module = usdBytes(joined, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @files/meshes/a_decal.png@" })
         const modules = { "go2": new Map([[HARDWARE_USD, module], [CRATE_NAME, CRATE]]) }
         const first = bus(modules)
         const one = new HardwareSource(first.connection, robotTf())
@@ -473,7 +473,7 @@ Deno.test("a prim naming several files: the crate gets its own hex of the joined
     })
     await withCache(new IDBFactory(), async () => {
         // the order swapped: the crate's bytes don't match the hex now in its place, so it's neither drawn nor kept
-        const swapped = usdBytes(`sha256:${CRATE_HASH.split(":")[1]}:${MESH_HASH.split(":")[1]}`, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @meshes/a_decal.png@" })
+        const swapped = usdBytes(`sha256:${CRATE_HASH.split(":")[1]}:${MESH_HASH.split(":")[1]}`, { frame: "go2/base_link", mesh: CRATE_NAME, also: "asset primvars:decal = @files/meshes/a_decal.png@" })
         const { connection } = bus({ "go2": new Map([[HARDWARE_USD, swapped], [CRATE_NAME, CRATE]]) })
         const source = new HardwareSource(connection, robotTf())
         const error = console.error
@@ -547,15 +547,15 @@ Deno.test("a USD naming a sublayer: the sublayer is asked for, and the USD read 
         const root = new TextEncoder().encode(`#usda 1.0
 (
     defaultPrim = "go2"
-    subLayers = [@./body.usda@]
+    subLayers = [@./files/body.usda@]
 )
 `)
         const body = new TextEncoder().encode(usd(MESH_HASH, { frame: "go2/base_link" }).replace(/^#usda 1.0\n\(\n[^)]*\)\n/, "#usda 1.0\n"))
-        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["./body.usda", body], [MESH_NAME, MESH]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["./files/body.usda", body], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
-        assertEquals(requests.filter((request) => request.uri === "./body.usda").length, 1, "the sublayer asked for once")
+        assertEquals(requests.filter((request) => request.uri === "./files/body.usda").length, 1, "the sublayer asked for once")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "its body drawn from the sublayer")
         release()
     })
