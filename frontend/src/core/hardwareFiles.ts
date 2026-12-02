@@ -9,7 +9,7 @@ import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
 import { encode } from "./lcm/lcm.ts"
 import { cachedBytes, storeBytes } from "./hardwareCache.ts"
-import { framesFromPrimPaths, reachedBy, usdDeclaredHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
+import { framesFromPrimPaths, reachedBy, rebaseLayer, usdDeclaredHashes, usdNamedFrames, usdParser, usdPrimPaths } from "./usd.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
 import { meshLog } from "./meshCache.ts"
 import { stripFrame } from "./namespace.ts"
@@ -85,7 +85,7 @@ export interface HardwareModule {
     namedFrames: Map<string, string>
     /** every prim of its USD as a tf frame (named, else its prim path): the frames tf calls hardware (core/tf.ts) */
     frames: string[]
-    /** its root.usda's text, and the sublayers it names (as authored) with those that have come in */
+    /** its root.usda's text, and the sublayers that have come in by uri, each with its names rewritten to the module-relative uris they reach (rebaseLayer) */
     source: string
     layers: Map<string, string>
     problem: string | null
@@ -293,7 +293,8 @@ export class HardwareSource {
             this.#setModule(blank(namespace, `${namespace || "the top level"} names ${HARDWARE_USD} but can't serve it (no pxr there?)`))
             return
         }
-        const text = new TextDecoder().decode(info.data)
+        // its names as the uris they reach, like every sublayer (rebaseLayer)
+        const text = rebaseLayer(HARDWARE_USD, new TextDecoder().decode(info.data))
         const drawn = this.state.get().modules.get(namespace)
         if (drawn?.source === text && (drawn.description || drawn.problem)) {
             return
@@ -320,7 +321,8 @@ export class HardwareSource {
         // a sublayer's own sublayers are named as authored too, and composed under it
         const sublayers = [text, ...layers.values()].flatMap((layer) => parser.usdaSublayers?.(layer) ?? [])
         const missing = [...new Set(sublayers)].filter((path) => !layers.has(path))
-        const hashes = usdDeclaredHashes([[HARDWARE_USD, text], ...layers])
+        // every layer is rebased (its names are module-relative), so each is read as if at the top
+        const hashes = usdDeclaredHashes([text, ...layers.values()].map((layer) => [HARDWARE_USD, layer] as const))
         const namedFrames = usdNamedFrames([text, ...layers.values()])
         const module: HardwareModule = { ...base, description, files: [...meshUris(description), ...missing], hashes, namedFrames, frames: usdPrimPaths([text, ...layers.values()]).map((path) => moduleFrame(path, namedFrames)), geometries: base.geometries, textures: base.textures }
         this.#setModule(module)
@@ -456,7 +458,8 @@ export class HardwareSource {
             }
             if (typeof value === "string") {
                 // a sublayer: the USD is read again with it composed in
-                module.layers.set(uri, value)
+                // its names rewritten to the uris they reach from its own uri, so the parser finds them as the module serves them
+                module.layers.set(uri, rebaseLayer(uri, value))
                 const parser = usdParser()
                 if (parser) {
                     this.#describe(module, parser)

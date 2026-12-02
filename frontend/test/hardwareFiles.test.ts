@@ -551,12 +551,39 @@ Deno.test("a USD naming a sublayer: the sublayer is asked for, and the USD read 
 )
 `)
         const body = new TextEncoder().encode(usd(MESH_HASH, { frame: "go2/base_link" }).replace(/^#usda 1.0\n\(\n[^)]*\)\n/, "#usda 1.0\n"))
-        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["./files/body.usda", body], [MESH_NAME, MESH]]) })
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["files/body.usda", body], [MESH_NAME, MESH]]) })
         const source = new HardwareSource(connection, robotTf())
         const release = source.acquire()
         await until(() => loaded(source, "go2") === 1)
-        assertEquals(requests.filter((request) => request.uri === "./files/body.usda").length, 1, "the sublayer asked for once")
+        assertEquals(requests.filter((request) => request.uri === "files/body.usda").length, 1, "the sublayer asked for once")
         assertEquals(source.state.get().modules.get("go2")?.description?.links.map((link) => link.name), ["go2/base_link"], "its body drawn from the sublayer")
+        release()
+    })
+})
+
+Deno.test("a nested layer's ../ names are asked for as the uris they reach from its own uri (files/parts/g.usda + ../y.usda is files/y.usda)", async () => {
+    await withCache(new IDBFactory(), async () => {
+        const root = new TextEncoder().encode(`#usda 1.0
+(
+    defaultPrim = "go2"
+    subLayers = [@files/parts/g.usda@]
+)
+`)
+        const strip = (text: string) => text.replace(/^#usda 1.0\n\(\n[^)]*\)\n/, "#usda 1.0\n")
+        const nested = new TextEncoder().encode(strip(usd(MESH_HASH, { frame: "go2/base_link", mesh: "../meshes/arm.stl" })).replace("#usda 1.0\n", "#usda 1.0\n(\n    subLayers = [@../y.usda@]\n)\n"))
+        const weaker = new TextEncoder().encode(strip(usd("", { frame: "go2/head", mesh: "meshes/head.stl" })))
+        const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, root], ["files/parts/g.usda", nested], ["files/y.usda", weaker], ["files/meshes/arm.stl", MESH], ["files/meshes/head.stl", MESH]]) })
+        const source = new HardwareSource(connection, robotTf())
+        const release = source.acquire()
+        await until(() => loaded(source, "go2") === 2)
+        const asked = requests.map((request) => request.uri)
+        assert(asked.includes("files/y.usda"), "the nested sublayer, resolved against files/parts/g.usda")
+        assert(asked.includes("files/meshes/head.stl"), "a mesh the weaker layer names, resolved against files/y.usda")
+        assertEquals(asked.filter((uri) => uri.includes("..") || uri.startsWith("meshes/")), [], "nothing asked for as authored")
+        const module = source.state.get().modules.get("go2")!
+        assert(module.geometries.has("files/meshes/arm.stl"), "the nested layer's ../meshes/arm.stl")
+        assertEquals(module.hashes.get("files/meshes/arm.stl"), MESH_HASH, "its declared sha256 by the uri it reaches")
+        assert(["go2/base_link", "go2/head"].every((frame) => module.frames.includes(frame)), "both layers composed in")
         release()
     })
 })

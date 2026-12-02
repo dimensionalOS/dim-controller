@@ -110,6 +110,15 @@ export function reachedBy(layer: string, name: string): string {
     return (joined.startsWith("/") ? "/" : "") + (parts.join("/") || (joined.startsWith("/") ? "" : "."))
 }
 
+/**
+ * The layer at `uri` with every relative asset path it names (`@../meshes/x.obj@`) rewritten to the module-relative uri
+ * it reaches (`@files/meshes/x.obj@`), as dimos's hardware_file_client resolves them: the parser reads sublayers and
+ * meshes as authored, so a nested layer's names must already be the uris a module answers to. Absolute paths and URLs stay.
+ */
+export function rebaseLayer(uri: string, text: string): string {
+    return text.replace(/@([^@\n]+)@/g, (whole, name: string) => name.startsWith("/") || /^[a-z][a-z0-9+.-]*:/i.test(name) ? whole : `@${reachedBy(uri, name)}@`)
+}
+
 /** every `@path@` in a value */
 const assetsIn = (value: string) => [...value.matchAll(/@([^@]+)@/g)].map((match) => match[1])
 
