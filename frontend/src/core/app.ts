@@ -133,7 +133,7 @@ export class ViewerApp {
         }
         applyCameras()
         this.settings.subscribe(applyCameras)
-        // the TF root: the hardware root needs the modules' hardware.usda files, so they're loaded while it's picked
+        // the TF root: the hardware root needs the modules' root.usda files, so they're loaded while it's picked
         let releaseHardware: (() => void) | null = null
         const applyTfRoot = () => {
             const root = this.settings.get().tfRoot === "hardware" ? "hardware" : "nav"

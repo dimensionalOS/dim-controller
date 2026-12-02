@@ -1,7 +1,7 @@
 // The transform graph from tf / tf_static, as dimos now has it: an edge per (parent, child) pair, a frame may have
 // several parents (its hardware parent from a module's USD and an estimate such as odom → base), and between two
 // frames there is one path, found by search rather than by walking one parent per child. An edge is "hardware" when
-// both of its frames are prims of a HardwareModule's hardware.usda (setHardware); everything else is "imaginary"
+// both of its frames are prims of a HardwareModule's root.usda (setHardware); everything else is "imaginary"
 // (estimates). No naming rule decides it. The graph is shown, and handed to anything that wants one parent per frame,
 // as a tree rooted at the nav root (the imaginary root: world, map, odom ...) or at the hardware root (the top prim of
 // the hardware), per `root`. It extends dimos-react's TfTree so the Viewer and every layer take it as they are.
@@ -69,7 +69,7 @@ const pairKey = (parent: string, child: string) => `${parent}\n${child}`
 export class TfGraph extends TfTree {
     #edges = new Map<string, Edge>()
     #adjacent = new Map<string, Set<Edge>>()
-    /** namespace → the frames its hardware.usda's prims are */
+    /** namespace → the frames its root.usda's prims are */
     #hardware = new Map<string, Set<string>>()
     #hardwareFrames = new Set<string>()
     #listeners = new Set<(version: number) => void>()
@@ -153,7 +153,7 @@ export class TfGraph extends TfTree {
         return () => this.#listeners.delete(listener)
     }
 
-    /** The frames a module's hardware.usda names (its prim paths, tf's spelling); null forgets the module. */
+    /** The frames a module's root.usda names (its prim paths, tf's spelling); null forgets the module. */
     setHardware(namespace: string, frames: Iterable<string> | null) {
         if (frames) {
             this.#hardware.set(namespace, new Set(frames))
@@ -164,7 +164,7 @@ export class TfGraph extends TfTree {
         this.#changed(true)
     }
 
-    /** Whether `frame` is a prim of some module's hardware.usda. */
+    /** Whether `frame` is a prim of some module's root.usda. */
     isHardwareFrame(frame: string): boolean {
         return this.#hardwareFrames.has(frame)
     }
@@ -174,7 +174,7 @@ export class TfGraph extends TfTree {
         return this.#hardwareFrames.has(name) || [...this.#hardwareFrames].some((frame) => frame.endsWith(`/${name}`))
     }
 
-    /** hardware when both of its frames are prims of provided hardware.usda files, else imaginary (an estimate) */
+    /** hardware when both of its frames are prims of provided root.usda files, else imaginary (an estimate) */
     kindOf(parent: string, child: string): TfEdgeKind {
         return this.#hardwareFrames.has(parent) && this.#hardwareFrames.has(child) ? "hardware" : "imaginary"
     }

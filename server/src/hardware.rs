@@ -1,4 +1,4 @@
-//! Each dimos HardwareModule's hardware.usda and the files it names, kept on disk by the sha256 of their bytes
+//! Each dimos HardwareModule's root.usda and the files it names, kept on disk by the sha256 of their bytes
 //! (`<dataDir>/hardware_cache`) from every hardware_file_response heard on the bus (whoever asked), so a recording can
 //! hold them though the page that asked is long gone. A module answers on `<namespace>/hardware_file_response` with a
 //! files.File (dimos/msgs/files/File.py), asked on `<namespace>/hardware_file_request` with a std_msgs.String naming
@@ -14,7 +14,7 @@ use anyhow::Result;
 use sha2::{Digest, Sha256};
 
 /// the name every HardwareModule serves its USD as
-pub const HARDWARE_USD: &str = "hardware.usda";
+pub const HARDWARE_USD: &str = "root.usda";
 pub const FILE_TYPE: &str = "files.File";
 /// every module's answers, at any depth (zenoh's `**` also matches none: the top level's)
 pub const RESPONSES: &str = "dimos/**/hardware_file_response/files.File";
@@ -175,7 +175,7 @@ impl HardwareCache {
         Some(encode_file(crate::record::now_nanos() as f64 / 1e9, uri, &data))
     }
 
-    /// The files of `namespace` a recording should hold and this cache can't give: its hardware.usda when it isn't
+    /// The files of `namespace` a recording should hold and this cache can't give: its root.usda when it isn't
     /// here, else each asset the USD names whose bytes aren't (by its declared hash, else the hash of what was served).
     pub fn missing(&self, namespace: &str) -> Vec<String> {
         let module = self.modules.lock().unwrap().get(namespace).cloned().unwrap_or_default();
@@ -244,8 +244,8 @@ mod tests {
         let file = encode_file(1.5, "meshes/base.obj", &[1, 2, 3]);
         assert_eq!(hex(&file), "000000000000f83f0f0000006d65736865732f626173652e6f626a010203");
         assert_eq!(crate::asks::decode_file(&file), Some(("meshes/base.obj".to_string(), &[1u8, 2, 3][..])));
-        assert_eq!(hex(&encode_file(1.5, HARDWARE_USD, &[])), "000000000000f83f0d00000068617264776172652e75736461", "can't provide: empty data");
-        assert_eq!(hex(&crate::asks::encode_string(HARDWARE_USD)), "21bf37099b9d5e150000000e68617264776172652e7573646100");
+        assert_eq!(hex(&encode_file(1.5, HARDWARE_USD, &[])), "000000000000f83f09000000726f6f742e75736461", "can't provide: empty data");
+        assert_eq!(hex(&crate::asks::encode_string(HARDWARE_USD)), "21bf37099b9d5e150000000a726f6f742e7573646100");
         assert_eq!(crate::asks::decode_string(&crate::asks::encode_string("go2/base/body.stl")), Some("go2/base/body.stl".to_string()));
         assert!(crate::asks::decode_file(&file[..11]).is_none());
         assert_eq!(sha256_of(b"abc"), "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");

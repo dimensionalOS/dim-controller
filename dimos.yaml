@@ -992,7 +992,7 @@ provides:
         /api/hardware:
             get:
                 description: >-
-                    Every dimos HardwareModule's files heard on the bus (hardware.usda and the meshes and images it
+                    Every dimos HardwareModule's files heard on the bus (root.usda and the meshes and images it
                     names), kept here by sha256 for recordings and replays. Returns {modules {namespace: {uri:
                     sha256}}, dir}.
                 x-when: you need to know which HardwareModule files this machine holds

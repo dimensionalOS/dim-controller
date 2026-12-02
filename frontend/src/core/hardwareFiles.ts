@@ -1,6 +1,6 @@
 // Each dimos HardwareModule's own USD and assets (dimos/core/hardware_module.py), one model per module namespace, found from tf with no polling
-// A new frame `a/b/link` asks hardware.usda on a/b, a and the top level's hardware_file_request; every answer comes on **/hardware_file_response
-// hardware.usda is asked for at start and on reconnect, and comes with every announcement; any other file only when the cache lacks the sha256 its USD declares
+// A new frame `a/b/link` asks root.usda on a/b, a and the top level's hardware_file_request; every answer comes on **/hardware_file_response
+// root.usda is asked for at start and on reconnect, and comes with every announcement; any other file only when the cache lacks the sha256 its USD declares
 // A request is a std_msgs.String naming the uri; an answer is dimos's files.File (decodeMeshFile's layout), its data empty when the module can't provide the file
 import type * as THREE from "three"
 import { decodeMeshFile, meshGeometry, meshTextures, meshUris, type TfTree } from "dimos-react/three"
@@ -26,7 +26,7 @@ interface HardwareFile {
 }
 
 /** the name every HardwareModule serves its USD as */
-export const HARDWARE_USD = "hardware.usda"
+export const HARDWARE_USD = "root.usda"
 /** every module's answers, at any depth (zenoh's `**` also matches none: the top level's) */
 export const HARDWARE_RESPONSES = dimosKey("/**/hardware_file_response", FILE_TYPE)
 /** the layer list's one entry for all modules (the top level's response topic, listed whether or not it exists) */
@@ -85,7 +85,7 @@ export interface HardwareModule {
     namedFrames: Map<string, string>
     /** every prim of its USD as a tf frame (named, else its prim path): the frames tf calls hardware (core/tf.ts) */
     frames: string[]
-    /** its hardware.usda's text, and the sublayers it names (as authored) with those that have come in */
+    /** its root.usda's text, and the sublayers it names (as authored) with those that have come in */
     source: string
     layers: Map<string, string>
     problem: string | null
@@ -144,7 +144,7 @@ export class HardwareSource {
         }
     }
 
-    /** the hash the backend knows `namespace`'s hardware.usda by, or null */
+    /** the hash the backend knows `namespace`'s root.usda by, or null */
     async #backendUsd(namespace: string): Promise<string | null> {
         this.#backendModules ??= this.backend("api/hardware").then((response) => response.ok ? response.json() : {}).then((answer: { modules?: Record<string, Record<string, string>> }) => answer?.modules ?? {}).catch(() => ({}))
         return (await this.#backendModules)[namespace]?.[HARDWARE_USD] ?? null
@@ -213,7 +213,7 @@ export class HardwareSource {
         })
     }
 
-    /** asks hardware.usda of every namespace a new frame could be in that hasn't answered yet */
+    /** asks root.usda of every namespace a new frame could be in that hasn't answered yet */
     #scan() {
         const namespaces = new Set<string>()
         for (const frame of this.tf.frames()) {

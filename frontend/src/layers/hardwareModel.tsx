@@ -108,7 +108,7 @@ class HardwareModelLayer {
     #status() {
         const modules = [...this.#source.state.get().modules.values()]
         if (!modules.length) {
-            this.context.setStatus({ info: "waiting for a HardwareModule (hardware.usda asked for under each tf frame's namespace)", problem: null })
+            this.context.setStatus({ info: "waiting for a HardwareModule (root.usda asked for under each tf frame's namespace)", problem: null })
             return
         }
         const wanted = modules.reduce((sum, module) => sum + module.files.length, 0)

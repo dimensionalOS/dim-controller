@@ -219,7 +219,7 @@ pub struct State {
     pub hardware: Arc<HardwareCache>,
     /// tf as a graph: tf_static always (it's sent once, at a module's start), tf while recording (tf_graph.rs)
     pub tf: Arc<Mutex<TfGraph>>,
-    /// while recording, a module's hardware.usda arriving has its missing files asked for
+    /// while recording, a module's root.usda arriving has its missing files asked for
     asking_hardware: Arc<std::sync::atomic::AtomicBool>,
     /// the always-on listeners (hardware_file_response, tf_static), once started
     listeners: AsyncMutex<Vec<zenoh::pubsub::Subscriber<()>>>,
@@ -351,8 +351,8 @@ impl State {
     }
 
     /// What a recording holds from before its start: the last static tf (re-rooted on /tf_static, as published on
-    /// /tf_static_raw), and each known module's hardware.usda and files from the cache. What the cache lacks is asked
-    /// for (each module's missing files; hardware.usda of every namespace tf's frames could be a module in that hasn't
+    /// /tf_static_raw), and each known module's root.usda and files from the cache. What the cache lacks is asked
+    /// for (each module's missing files; root.usda of every namespace tf's frames could be a module in that hasn't
     /// answered), and the answers are recorded as they come.
     async fn write_known(&self, recorder: &Recorder) -> anyhow::Result<()> {
         let (statics, rerooted, frames) = {

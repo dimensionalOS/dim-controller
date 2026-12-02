@@ -179,10 +179,10 @@ const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16)
 const fromHex = (text: string) => new Uint8Array(text.match(/../g)!.map((pair) => parseInt(pair, 16)))
 
 Deno.test("the wire is dimos main's: a request is String.py's bytes, an answer File.py's (empty data: can't provide)", () => {
-    // String("hardware.usda").lcm_encode(), File("meshes/base.obj", b"\x01\x02\x03", 1.5) and File("hardware.usda", b"", 1.5)
-    assertEquals(hex(encode("std_msgs.String", { data: HARDWARE_USD })), "21bf37099b9d5e150000000e68617264776172652e7573646100")
+    // String("root.usda").lcm_encode(), File("meshes/base.obj", b"\x01\x02\x03", 1.5) and File("root.usda", b"", 1.5)
+    assertEquals(hex(encode("std_msgs.String", { data: HARDWARE_USD })), "21bf37099b9d5e150000000a726f6f742e7573646100")
     const file = "000000000000f83f0f0000006d65736865732f626173652e6f626a010203"
-    const empty = "000000000000f83f0d00000068617264776172652e75736461"
+    const empty = "000000000000f83f09000000726f6f742e75736461"
     assertEquals(decodeMeshFile(fromHex(file)), { ts: 1.5, uri: "meshes/base.obj", data: new Uint8Array([1, 2, 3]) })
     assertEquals(decodeMeshFile(fromHex(empty)), { ts: 1.5, uri: HARDWARE_USD, data: new Uint8Array() })
     assertEquals([hex(encodeFile(1.5, "meshes/base.obj", new Uint8Array([1, 2, 3]))), hex(encodeFile(1.5, HARDWARE_USD, new Uint8Array()))], [file, empty], "the fake modules here answer the same bytes")
@@ -211,7 +211,7 @@ const DECLARED_USD = Deno.readTextFileSync(new URL("./fixtures/declared_hashes.u
 const DECLARED = JSON.parse(Deno.readTextFileSync(new URL("./fixtures/declared_hashes.json", import.meta.url))) as Record<string, string | null>
 
 Deno.test("a prim's assetInfo version: one sha256 per file it names, in resolved-path order, as dimos declares them", async () => {
-    const declared = usdDeclaredHashes([["hardware.usda", DECLARED_USD]])
+    const declared = usdDeclaredHashes([["root.usda", DECLARED_USD]])
     const expected = Object.entries(DECLARED).filter(([, hash]) => hash !== null)
     assertEquals(Object.fromEntries([...declared].sort()), Object.fromEntries(expected.sort()), "the same files and hashes as dimos's declared_hashes")
     assertEquals(declared.get("meshes/a.usdc"), DECLARED["meshes/a.usdc"], "one file: sha256:<hex>")
@@ -222,10 +222,10 @@ Deno.test("a prim's assetInfo version: one sha256 per file it names, in resolved
     assertEquals(["decals/c.png", "decals/d.png", "meshes/b.png", "meshes/m.usdc", "meshes/z.usdc"].every((path) => declared.has(path)), true, "five files, from arcs, identifier, asset and asset[] attributes")
     assertEquals(declared.has("meshes/s1.usdc") || declared.has("meshes/s2.usdc"), false, "a version listing too few files declares none")
     assertEquals(usdDeclaredHashes([["parts/arm.usda", DECLARED_USD]]).get("parts/meshes/a.usdc"), DECLARED["meshes/a.usdc"], "a sublayer's files are reached from its own folder")
-    assertEquals([reachedBy("hardware.usda", "./a/../b/c.usdc"), reachedBy("x/y.usda", "../z.png"), reachedBy("y.usda", "../z.png")], ["b/c.usdc", "z.png", "../z.png"])
+    assertEquals([reachedBy("root.usda", "./a/../b/c.usdc"), reachedBy("x/y.usda", "../z.png"), reachedBy("y.usda", "../z.png")], ["b/c.usdc", "z.png", "../z.png"])
 })
 
-Deno.test("tf frames find the modules: hardware.usda asked once per namespace, a mesh two modules share fetched once, nothing more without a new frame", async () => {
+Deno.test("tf frames find the modules: root.usda asked once per namespace, a mesh two modules share fetched once, nothing more without a new frame", async () => {
     await withCache(new IDBFactory(), async () => {
         const { connection, requests } = bus({ "go2": new Map([[HARDWARE_USD, DOG], [MESH_NAME, MESH]]), "go2/lidar": new Map([[HARDWARE_USD, LIDAR], [MESH_NAME, MESH]]) })
         const tf = robotTf()
@@ -385,7 +385,7 @@ Deno.test("a reply with empty data is a file named but not providable: given up 
         const before = requests.length
         tf.set("go2/base_link", "go2/foot", [0, 0, -0.3], identity)
         await wait(20)
-        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.uri}`), [":hardware.usda"], "go2 answered, so isn't asked again; nor the mesh")
+        assertEquals(requests.slice(before).map((request) => `${request.namespace}:${request.uri}`), [":root.usda"], "go2 answered, so isn't asked again; nor the mesh")
         assertEquals(await cachedBytes(MESH_HASH), null)
         release()
     })
