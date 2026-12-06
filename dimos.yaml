@@ -13,7 +13,7 @@ uses:
         - GET /history/recordings
         # the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
         - GET /history/{runId}/logs
-        # the running modules' RPCs: no-argument ones are action bar buttons; the arm planner's (ManipulationModule) go in the gateway's CBOR mode
+        # the running modules' RPCs: those that take no arguments are action bar buttons, a click calls one
         - GET /active/modules
         - POST /active/modules/{id}/rpcs/{name}
     "@desktop-gateway":
