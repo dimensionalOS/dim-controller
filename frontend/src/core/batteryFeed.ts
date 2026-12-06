@@ -1,6 +1,8 @@
 // Every sensor_msgs.BatteryState topic on the bridge: the bar's battery chip (ui/BarChips.tsx, styled after the Go2
 // app's: an outline filled to the charge, green / yellow / red, a bolt while charging, greyed when stale) and, on a dip
 // to 20 % (re-armed above 25 %), a Desktop notification with the "battery" sound (outside Desktop notify() does nothing).
+// A reading of exactly 0 % is a missing pack (an M20 with one of its two packs out), not an empty one: it never alerts
+// and the chip shows the lowest pack that is there.
 // Streamed at low priority, latest-only: a battery reading is never worth bandwidth the drive or the views need.
 import { decode, type LcmValue } from "./lcm/lcm.ts"
 import { type Connection, Priority } from "./transport.ts"
@@ -23,6 +25,9 @@ export function batteryPercent(state: LcmValue): number | null {
     }
     return null
 }
+
+/** exactly 0 % is a pack that isn't there (its BMS reports nothing), not an empty one */
+export const isMissingPack = (percent: number | null) => percent === 0
 
 /** a reading older than this is stale: the chip greys out */
 export const BATTERY_STALE_MS = 5000
@@ -82,18 +87,14 @@ export function batteryReading(topic: string, state: LcmValue, receivedAt: numbe
 
 export type BatteryTone = "ok" | "warn" | "bad" | "stale"
 
-/** The chip for the readings (the lowest charge when there are several), or null without any. */
+/** The chip for the readings (the lowest charge of the packs that are there), or null without any. */
 export function batteryChip(readings: BatteryReading[], now: number): { percent: number | null; tone: BatteryTone; text: string; charging: boolean; detail: string } | null {
     if (!readings.length) {
         return null
     }
-    const shown = [...readings].sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101))[0]
-    const stale = now - shown.receivedAt > BATTERY_STALE_MS
-    const percent = shown.percent === null ? null : Math.round(shown.percent)
-    const tone: BatteryTone = stale ? "stale" : percent === null ? "ok" : percent > 50 ? "ok" : percent >= LOW_BATTERY_PERCENT ? "warn" : "bad"
     const describe = (reading: BatteryReading) => {
         const parts = [
-            reading.percent === null ? "charge unknown" : `${Math.round(reading.percent)}%${reading.estimated ? " (from cell voltages)" : ""}`,
+            reading.percent === null ? "charge unknown" : isMissingPack(reading.percent) ? "missing (reads 0%)" : `${Math.round(reading.percent)}%${reading.estimated ? " (from cell voltages)" : ""}`,
             reading.charging ? "charging" : reading.full ? "full" : null,
             reading.voltage === null ? null : `${reading.voltage.toFixed(1)} V`,
             reading.current === null ? null : `${reading.current.toFixed(2)} A`,
@@ -103,12 +104,22 @@ export function batteryChip(readings: BatteryReading[], now: number): { percent:
         const age = now - reading.receivedAt > BATTERY_STALE_MS ? ` · no reading for ${Math.round((now - reading.receivedAt) / 1000)} s` : ""
         return `${reading.topic}: ${parts.join(" · ")}${age}`
     }
+    const detail = `Battery · ${readings.map(describe).join("\n")}`
+    const present = readings.filter((reading) => !isMissingPack(reading.percent))
+    // every pack missing: a grey dash, never a red 0 %
+    if (!present.length) {
+        return { percent: null, tone: "stale", text: "—", charging: false, detail }
+    }
+    const shown = [...present].sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101))[0]
+    const stale = now - shown.receivedAt > BATTERY_STALE_MS
+    const percent = shown.percent === null ? null : Math.round(shown.percent)
+    const tone: BatteryTone = stale ? "stale" : percent === null ? "ok" : percent > 50 ? "ok" : percent >= LOW_BATTERY_PERCENT ? "warn" : "bad"
     return {
         percent,
         tone,
         text: percent === null ? (shown.voltage === null ? "—" : `${shown.voltage.toFixed(1)} V`) : `${percent}%`,
         charging: shown.charging && !stale,
-        detail: `Battery · ${readings.map(describe).join("\n")}`,
+        detail,
     }
 }
 
@@ -129,7 +140,10 @@ export function batteryAlert(robot: string, topic: string, send: (notification: 
             details: { robot, topic, percent },
         }),
     })
-    return (state: LcmValue) => alert(batteryPercent(state))
+    return (state: LcmValue) => {
+        const percent = batteryPercent(state)
+        return alert(isMissingPack(percent) ? null : percent)
+    }
 }
 
 export function feedBattery(connection: Connection, robotName: () => string) {

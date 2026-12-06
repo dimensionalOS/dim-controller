@@ -25,6 +25,40 @@ Deno.test("low battery notifies once per dip, with the battery sound", () => {
     assertEquals(sent[1].body, "Unitree Go2 at 19% (/battery)")
 })
 
+Deno.test("a pack at exactly 0 % is missing: it never notifies, the other pack still does", () => {
+    const sent: { body?: string }[] = []
+    const left = batteryAlert("M20", "/battery_left", (notification) => sent.push(notification))
+    const right = batteryAlert("M20", "/battery_right", (notification) => sent.push(notification))
+    for (let reading = 0; reading < 5; reading++) {
+        left({ percentage: 0 })
+        right({ percentage: 0.15 })
+    }
+    assertEquals(sent.map((notification) => notification.body), ["M20 at 15% (/battery_right)"])
+})
+
+Deno.test("only a 0 % pack: no notification, and a missing reading never re-arms a dip", () => {
+    const sent: unknown[] = []
+    const feed = batteryAlert("M20", "/battery_left", (notification) => sent.push(notification))
+    for (const percentage of [0, 0, 0]) {
+        feed({ percentage })
+    }
+    assertEquals(sent.length, 0)
+    for (const percentage of [0.1, 0, 0.1]) {
+        feed({ percentage })
+    }
+    assertEquals(sent.length, 1)
+})
+
+Deno.test("a missing pack: the chip shows the lowest pack that's there; all missing is a grey dash", () => {
+    const missing = batteryReading("/battery_left", { percentage: 0, voltage: 0 }, 0)
+    const chip = batteryChip([missing, batteryReading("/battery_right", { percentage: 0.6 }, 0)], 0)!
+    assertEquals([chip.text, chip.tone], ["60%", "ok"])
+    assertEquals(chip.detail.includes("/battery_left: missing (reads 0%)"), true)
+    const none = batteryChip([missing], 0)!
+    assertEquals([none.text, none.tone, none.percent], ["—", "stale", null])
+    assertEquals(batteryChip([batteryReading("/battery", { percentage: 0.004 }, 0)], 0)!.tone, "bad")
+})
+
 Deno.test("a Go2's BatteryState reads as the chip shows it: charge, charging, volts, amps, cells", () => {
     const go2 = { percentage: 0.62, voltage: 29.4, current: 1.5, temperature: 31, power_supply_status: 1, cell_voltage: [4.1, 4.12, 4.09] }
     const reading = batteryReading("/battery", go2, 1000)
