@@ -417,13 +417,12 @@ manipulation panel, does, in its order:
   cells) and the grasp proposals a grasp module ranked (best green through worst orange, the leaders labelled with
   their score), each with a toggle.
 
-The page calls the planner itself, as dimos modules call each other: dim-app's `app.call` is a zenoh query on
-`dimos/rpc/<address>/<method>` through Desktop's zenoh-gateway, in dimos's CBOR both ways
-([frontend/src/core/planner.ts](../frontend/src/core/planner.ts)). A module's address is its run's
-(`runs/<run id>/modules/ManipulationModule`, or `.../<namespace>/manipulationmodule` under a blueprint namespace), so it
-is asked of the Coordinator (`Coordinator.list_modules`) and asked again when the run changes. The backend keeps what
-the pages share (`api/manipulation`, `/target`, `/plan`, `/preview`, `/options`) and asks the hook (`/evaluate`,
-`/cartesian`, `/scene`), so every open page sees the same target and plan.
+The page calls the planner itself, as dimos modules call each other: dim-app's `app.call("ManipulationModule.<method>")`
+(`<namespace>/manipulationmodule` under a blueprint namespace) is a zenoh query on the module's RPC key through
+Desktop's zenoh-gateway, in dimos's CBOR both ways ([frontend/src/core/planner.ts](../frontend/src/core/planner.ts));
+dim-app finds the module's run-scoped address (`runs/<run id>/modules/ManipulationModule`) through the Coordinator. The
+backend keeps what the pages share (`api/manipulation`, `/target`, `/plan`, `/preview`, `/options`) and asks the hook
+(`/evaluate`, `/cartesian`, `/scene`), so every open page sees the same target and plan.
 
 **The hook.** What viser has that no RPC gives (the model, the feasibility check, the Cartesian plan, obstacle shapes,
 grasp proposals) it gets in-process: dimos's WorldMonitor hands its visualizer all of it. dim-controller does the same

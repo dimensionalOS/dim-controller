@@ -1,23 +1,12 @@
-// The arm planner's RPCs from the page: finding the planner's address under a namespace, its enums by name, its poses
+// The arm planner's RPCs from the page: the planner's instance name under a namespace, its enums by name, its poses
 // flat, and a plan's JointTrajectory read from the bytes dimos writes, then thinned for the pages.
 import { assertAlmostEquals, assertEquals } from "jsr:@std/assert@1"
-import { enumValue, flatPose, plannerAddress, plannerState, readJointTrajectory } from "../src/core/planner.ts"
+import { enumValue, flatPose, plannerInstance, plannerState, readJointTrajectory } from "../src/core/planner.ts"
 import { summarize } from "../src/core/manipulation.ts"
 
-const descriptor = (className: string, instance: string, address: string) => [className, `x.${className}`, [], address, instance] as [string, string, string[], string, string]
-
-Deno.test("the planner's address: the one under the page's namespace, else the closest one out", () => {
-    const run = "runs/af64c9c3a0b147bf8112168d426c29bb/modules"
-    const modules = [
-        descriptor("ManipulationSkills", "ManipulationSkills", `${run}/ManipulationSkills`),
-        descriptor("ManipulationModule", "ManipulationModule", `${run}/ManipulationModule`),
-        descriptor("ManipulationModule", "fleet/robot0/manipulationmodule", `${run}/fleet/robot0/manipulationmodule`),
-    ]
-    assertEquals(plannerAddress(modules, ""), `${run}/ManipulationModule`)
-    assertEquals(plannerAddress(modules, "fleet/robot0"), `${run}/fleet/robot0/manipulationmodule`)
-    // robot1 has none of its own: the un-namespaced one
-    assertEquals(plannerAddress(modules, "fleet/robot1"), `${run}/ManipulationModule`)
-    assertEquals(plannerAddress(modules.slice(0, 1), ""), null)
+Deno.test("the planner's instance name: its class, or its lowercase name under the page's namespace", () => {
+    assertEquals(plannerInstance(""), "ManipulationModule")
+    assertEquals(plannerInstance("fleet/robot0"), "fleet/robot0/manipulationmodule")
 })
 
 Deno.test("get_state: enums by name (CBOR sends their values), the end effector's PoseStamped flat", () => {

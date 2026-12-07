@@ -1,16 +1,16 @@
 // The arm planner's RPCs (dimos's ManipulationModule), called from the page: dim-app's app.call is a zenoh query on
 // dimos/rpc/<address>/<method> through Desktop's zenoh-gateway, in dimos's CBOR both ways, as dimos modules call each
-// other. A module's address is its run's (`runs/<run id>/modules/<instance>`), so it's asked of the Coordinator
-// (list_modules) and kept until it stops answering. The replies are turned into the shapes the panel reads: enums by
-// name, a PoseStamped flat, and the plan's JointTrajectory read from its bytes (dimos's msgs.js can't decode that one).
+// other (it finds the module's run-scoped address through the Coordinator). The replies are turned into the shapes the
+// panel reads: enums by name, a PoseStamped flat, and the plan's JointTrajectory read from its bytes (dimos's msgs.js
+// can't decode that one).
 // @ts-types="dim-app/dim_app.d.ts"
 import { DimApp } from "dim-app/dim_app.js"
 // @ts-types="dim-app/rpc.d.ts"
-import { callRpc, DimRpcError, rpcMsg } from "dim-app/rpc.js"
+import { DimRpcError, rpcMsg } from "dim-app/rpc.js"
 import { activeNamespace } from "./namespace.ts"
 import type { Pose } from "./manipulation.ts"
 
-/** the module's class, and its instance name's last part under a blueprint namespace (dimos lowercases it) */
+/** the module's class: its instance name, or under a blueprint namespace `<namespace>/manipulationmodule` */
 export const PLANNER_CLASS = "ManipulationModule"
 
 // dimos/manipulation/manipulation_spec.py's enums, in member order (each starts at auto()'s 1): CBOR sends a value
@@ -21,7 +21,6 @@ const ENUMS = {
     ExecutionStatus: ["IDLE", "ACCEPTED", "REJECTED", "EXECUTING", "COMPLETED", "ABORTED", "FAULT", "TIMED_OUT", "NO_PLAN", "NO_EXECUTION", "UNCERTAIN"],
 }
 export type EnumClass = keyof typeof ENUMS
-export const enumMembers = ENUMS
 
 /** An enum as `{name, value}` (a hook's reply already has the name). */
 export function enumValue(kind: EnumClass, value: unknown): { name: string | null; value: number } {
@@ -31,66 +30,18 @@ export function enumValue(kind: EnumClass, value: unknown): { name: string | nul
     return { name: ENUMS[kind][Number(value) - 1] ?? null, value: Number(value) }
 }
 
-/** A planner module in the Coordinator's list (a ModuleDescriptor tuple: class, path, rpcs, address, instance name). */
-type Descriptor = [string, string, string[], string, string]
-
-/** The planner's address among the running modules: the one under this page's namespace, else the closest one out. */
-export function plannerAddress(descriptors: Descriptor[], namespace: string): string | null {
-    const planners = descriptors.filter(([className]) => className === PLANNER_CLASS)
-    const levels = namespace ? namespace.split("/").map((_, index, parts) => parts.slice(0, parts.length - index).join("/")).concat("") : [""]
-    for (const level of levels) {
-        const found = planners.find(([, , , , instance]) => instance.split("/").slice(0, -1).join("/") === level)
-        if (found) {
-            return found[3]
-        }
-    }
-    return null
-}
+/** The planner's instance name in the running blueprint: under this page's namespace, its lowercase namespaced name. */
+export const plannerInstance = (namespace: string) => namespace ? `${namespace}/${PLANNER_CLASS.toLowerCase()}` : PLANNER_CLASS
 
 let app: DimApp | null = null
-let address: Promise<string> | null = null
 
 // made on the first call, so transport.ts's connection (its heartbeat options) is the page's one connection
 const dimApp = () => (app ??= new DimApp({ msgDecodeEndpoint: "../../gateways/dimos/msgs.js" }))
 
-/** The planner's address, asked of the Coordinator once and kept (a failed ask isn't kept). */
-function plannerAt(): Promise<string> {
-    address ??= (async () => {
-        // straight through callRpc: app.call would first ask the Coordinator for signatures it doesn't serve, and wait out the timeout
-        const zenoh = dimApp().zenoh
-        await zenoh.ready
-        const noMessages = (type: string) => {
-            throw new Error(`Coordinator.list_modules carries no ${type}`)
-        }
-        const descriptors = (await callRpc(zenoh.client, "Coordinator.list_modules", [], { encodeMsg: noMessages, decodeMsg: noMessages })) as Descriptor[]
-        const found = plannerAddress(descriptors ?? [], activeNamespace())
-        if (!found) {
-            throw new Error(`no ${PLANNER_CLASS} running (is a manipulation blueprint running?)`)
-        }
-        return found
-    })().catch((error) => {
-        address = null
-        throw error
-    })
-    return address
-}
-
-const callAt = async (method: string, args: unknown[] | Record<string, unknown>, kwargs: Record<string, unknown>) =>
-    dimApp().call(`${await plannerAt()}.${method}`, args, { kwargs })
-
-/** `ManipulationModule.<method>(*args, **kwargs)`; a planner that stopped answering (its run restarted) is looked up
- * again once. A method that raised rejects with its exception. */
+/** `ManipulationModule.<method>(*args, **kwargs)`. A method that raised rejects with its exception. */
 export async function plannerCall(method: string, args: unknown[] | Record<string, unknown> = [], kwargs: Record<string, unknown> = {}): Promise<unknown> {
     try {
-        try {
-            return await callAt(method, args, kwargs)
-        } catch (error) {
-            if (!(error instanceof DimRpcError && error.code === "no_answer")) {
-                throw error
-            }
-            address = null
-            return await callAt(method, args, kwargs)
-        }
+        return await dimApp().call(`${plannerInstance(activeNamespace())}.${method}`, args, { kwargs })
     } catch (error) {
         throw error instanceof DimRpcError && error.code === "exception" ? new Error(`${PLANNER_CLASS}.${method} failed: ${error.message}`) : error
     }
