@@ -7,7 +7,6 @@ mod action_buttons;
 mod annotations;
 mod api;
 mod asks;
-mod cbor;
 mod cdr;
 mod desktop;
 mod dimos_app;

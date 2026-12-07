@@ -378,8 +378,7 @@ Known gaps (none of these are on a topic in dimos today):
   any joint past that; a fork can set `arm.limits` in `profile/arm.ts`.
 - **Absolute end-effector poses** (`/cartesian_command`, PoseStamped) are only in the cartesian-IK blueprints and need
   the current pose, which they don't publish; the panel lists the topic but jogs by twist and joints.
-- **Go home as dimos means it** is `ManipulationSkills.go_home`, an RPC skill (a zenoh queryable taking dimos's CBOR)
-  the browser doesn't call; Home here is joints to 0 over `joint_command`, which is that skill's default preset (the
+- **Go home as dimos means it** is `ManipulationSkills.go_home`, an RPC skill the page doesn't call; Home here is joints to 0 over `joint_command`, which is that skill's default preset (the
   xArm7 sim's preset differs).
 - **The arm in 3D** without UrdfManager or the planner is what TF has: ManipulationModule publishes `world → <tip
   link>` only, so the view shows those TF frames (Settings → Layers → TF), not a URDF mesh.
@@ -418,13 +417,13 @@ manipulation panel, does, in its order:
   cells) and the grasp proposals a grasp module ranked (best green through worst orange, the leaders labelled with
   their score), each with a toggle.
 
-Each of these is an endpoint (`api/manipulation`, `/target`, `/evaluate`, `/plan`, `/preview`, `/execute`, `/cancel`,
-`/clear`, `/scene`, `/description`, `/options`), so the agent and every open page share the target and plan. Planning
-and execution go over the planner's own zenoh RPCs (`dimos/rpc/ManipulationModule/<method>`), whose payloads are
-dimos's CBOR (`dimos/protocol/encode/cbor.py`; Python pickles before dimos#4821): a reader and writer for exactly what
-these calls carry is in [server/src/cbor.rs](../server/src/cbor.rs), tested against the replies dimos's own RPC server
-writes for values captured from a running sim, and the requests it writes against dimos's RPC server and client
-([server/scripts](../server/scripts)).
+The page calls the planner itself, as dimos modules call each other: dim-app's `app.call` is a zenoh query on
+`dimos/rpc/<address>/<method>` through Desktop's zenoh-gateway, in dimos's CBOR both ways
+([frontend/src/core/planner.ts](../frontend/src/core/planner.ts)). A module's address is its run's
+(`runs/<run id>/modules/ManipulationModule`, or `.../<namespace>/manipulationmodule` under a blueprint namespace), so it
+is asked of the Coordinator (`Coordinator.list_modules`) and asked again when the run changes. The backend keeps what
+the pages share (`api/manipulation`, `/target`, `/plan`, `/preview`, `/options`) and asks the hook (`/evaluate`,
+`/cartesian`, `/scene`), so every open page sees the same target and plan.
 
 **The hook.** What viser has that no RPC gives (the model, the feasibility check, the Cartesian plan, obstacle shapes,
 grasp proposals) it gets in-process: dimos's WorldMonitor hands its visualizer all of it. dim-controller does the same
