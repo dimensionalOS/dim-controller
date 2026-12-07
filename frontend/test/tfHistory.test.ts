@@ -9,7 +9,7 @@ import { LayerManager } from "../src/core/layers/manager.ts"
 import { FILE_INFO, LEGACY_FILE_INFO, ROBOT_DESCRIPTION } from "../src/core/urdfSource.ts"
 import { cloudQualities } from "../src/core/cloudQuality.ts"
 import { Store } from "../src/core/store.ts"
-import type { Connection, SubscribeOptions, Topic } from "../src/core/transport.ts"
+import { type Connection, type SubscribeOptions, type Topic, TOPIC_FORGET_MS } from "../src/core/transport.ts"
 import { encode } from "../src/core/lcm/lcm.ts"
 import "../src/layers/pointcloud.tsx"
 
@@ -115,18 +115,21 @@ function cloudScene(tf: TfTree, history: TfHistory, mode: "latest" | "accumulate
     const entry = manager.entries.get().list.find((item) => item.topic.key === lidar.key)!
     entry.settings.update({ mode })
     const stream = subscriptions.find((item) => item.options.encoding)!
-    const points = added[0].children[0] as THREE.Points
+    // each frame's points, made on its first scan (layers/pointcloud.tsx: one cloud per topic and frame)
+    const pointsOf = (frameId = "lidar") => added[0].getObjectByName(frameId) as THREE.Points
     const frame = (now: number) => onFrames.forEach((callback) => callback({ now, fixedFrame: "world" }))
     return {
         /** one compact scan, its frame_id on its message header (zenoh-gateway 0.5.32+) unless `header` is false */
-        scan: (xyz: number[], stamp: number, header = true) =>
-            stream.deliver({ decoded: { positions: new Float32Array(xyz) }, bytes: new Uint8Array(1), timestamp: stamp, ...(header ? { header: { stamp: stamp / 1000, sec: 0, nanosec: 0, frameId: "lidar" } } : {}) }),
+        scan: (xyz: number[], stamp: number, header = true, frameId = "lidar") =>
+            stream.deliver({ decoded: { positions: new Float32Array(xyz) }, bytes: new Uint8Array(1), timestamp: stamp, ...(header ? { header: { stamp: stamp / 1000, sec: 0, nanosec: 0, frameId } } : {}) }),
         /** the raw subscriptions the layer opened to read the frame_id */
         rawReads: () => subscriptions.filter((item) => !item.options.encoding),
-        drawn: (index = 0) => {
+        drawn: (index = 0, frameId = "lidar") => {
+            const points = pointsOf(frameId)
             const position = points.geometry.getAttribute("position")
             return new Vector3(position.getX(index), position.getY(index), position.getZ(index)).applyMatrix4(points.matrix)
         },
+        visible: (frameId: string) => !!pointsOf(frameId)?.visible && pointsOf(frameId).geometry.drawRange.count > 0,
         frame,
         close: () => manager.setPaused(true),
         problem: () => manager.entries.get().list.find((item) => item.topic.key === lidar.key)!.status?.problem,
@@ -164,6 +167,36 @@ for (const mode of ["latest", "accumulate"] as const) {
         scene.close()
     })
 }
+
+Deno.test("two frames on one topic: each its own cloud with its own transform, a quiet one dropped after TOPIC_FORGET_MS", () => {
+    const { tree, history, set } = feed()
+    set("world", "lidar", [0, 0, 1], none, 0, true)
+    set("world", "camera", [5, 0, 0], none, 0, true)
+    const scene = cloudScene(tree, history, "latest")
+    scene.scan([1, 0, 0], 100)
+    scene.scan([1, 0, 0], 110, true, "camera")
+    scene.frame(110)
+    // the camera's scan didn't replace the lidar's
+    assert(scene.visible("lidar") && scene.visible("camera"))
+    assertAlmostEquals(scene.drawn(0, "lidar").z, 1, 1e-6)
+    assertAlmostEquals(scene.drawn(0, "camera").x, 6, 1e-6)
+    scene.scan([1, 0, 0], 200)
+    scene.frame(200)
+    assertAlmostEquals(scene.drawn(0, "camera").x, 6, 1e-6, "the camera's stays where it was")
+    // the camera goes quiet: its cloud goes once TOPIC_FORGET_MS has passed with no scan of its own
+    const quietSince = performance.now()
+    const realNow = performance.now
+    try {
+        performance.now = () => quietSince + TOPIC_FORGET_MS + 1
+        scene.scan([1, 0, 0], 300)
+        scene.frame(300)
+        assert(scene.visible("lidar"))
+        assertEquals(scene.visible("camera"), false)
+    } finally {
+        performance.now = realNow
+    }
+    scene.close()
+})
 
 Deno.test("a scan with no TF path is not drawn, and says why", () => {
     const { tree, history, set } = feed()

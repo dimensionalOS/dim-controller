@@ -78,14 +78,19 @@ function cloudScene() {
     status.set({ topics: [lidar] })
     const entry = manager.entries.get().list.find((item) => item.topic.key === lidar.key)!
     const stream = subscriptions.find((item) => item.options.encoding)!
-    const points = added[0].children[0] as THREE.Points
-    const material = points.material as THREE.ShaderMaterial
+    // the lidar frame's points, made on its first scan (one cloud per topic and frame)
+    const points = () => added[0].getObjectByName("lidar") as THREE.Points
+    const material = () => points().material as THREE.ShaderMaterial
     return {
         settings: entry.settings as Store<{ look: PointLook }>,
-        points,
-        boxes: () => points.children.find((child) => (child as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh,
-        uniforms: () => Object.fromEntries(Object.entries(material.uniforms).map(([name, uniform]) => [name, JSON.stringify(uniform.value)])),
-        material,
+        get points() {
+            return points()
+        },
+        boxes: () => points().children.find((child) => (child as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh,
+        uniforms: () => Object.fromEntries(Object.entries(material().uniforms).map(([name, uniform]) => [name, JSON.stringify(uniform.value)])),
+        get material() {
+            return material()
+        },
         scan: (xyz: number[]) => stream.deliver({ decoded: { positions: new Float32Array(xyz) }, bytes: new Uint8Array(1), timestamp: 100, header: { stamp: 0.1, sec: 0, nanosec: 0, frameId: "lidar" } }),
         close: () => manager.setPaused(true),
     }
