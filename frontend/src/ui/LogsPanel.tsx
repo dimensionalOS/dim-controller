@@ -2,9 +2,10 @@
 // scrolled to the bottom. The detail (the lowest level shown) is picked by clicking a line's level, the group (one
 // logger, or any whose name has the typed text) by clicking its logger, each in a picker under that line; a set group
 // shows on top until cleared. Each logger has its own color (from its name's hash). Each record is one line until
-// clicked (its fields and traceback unfold under it), so a long log scrolls quickly. While it shows, every record
+// clicked (its fields and traceback unfold under it), so a long log scrolls quickly; a long line runs on and the panel
+// scrolls sideways, with the loggers right-aligned in one column. While it shows, every record
 // counts as seen, so the bar's Logs chip (ui/BarChips.tsx) goes away.
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Card, LOG_LEVELS, SearchInput, Segmented, splitRecord, TextInput, Traceback } from "dimos-react"
 import { useStore } from "../core/store.ts"
 import { hashHue } from "../core/hashHue.ts"
@@ -19,6 +20,9 @@ const SHOWN_MAX = 500
 const FILTER_KEY = "lv.logs.filter.v2"
 /** how far from the bottom still counts as at the bottom (px) */
 const BOTTOM_SLACK = 24
+
+/** the logger as its column shows it: the last two parts of its name, whole while the line is unfolded */
+const loggerLabel = (logger: string, open: boolean) => open ? logger : logger.split("/").slice(-2).join("/")
 
 const shortTime = (timestamp: string) => /T?(\d\d:\d\d:\d\d)/.exec(timestamp)?.[1] ?? timestamp
 const fieldText = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value))
@@ -89,7 +93,7 @@ function Record({ record, open, dark, onToggle, onLevel, onGroup, picker }: { re
                             onGroup()
                         }}
                     >
-                        {open ? record.logger : record.logger.split("/").slice(-2).join("/")}
+                        {loggerLabel(record.logger, open)}
                     </span>
                 )}
                 <span className="logs-event">{record.event}</span>
@@ -202,7 +206,12 @@ export function LogsPanel() {
                 <SearchInput className="logs-search" placeholder={`search ${feed.records.length} logs`} aria-label="search the log" title={run ?? undefined} value={filter.query} onChange={(query) => change({ query })} />
                 {open.size > 0 && <button type="button" className="link logs-fold-all" onClick={() => setOpen(new Set())}>fold all</button>}
             </div>
-            <div ref={body} className="dr-slog__body dr-scroll" onScroll={() => atBottom() !== follow && setFollow(atBottom())}>
+            <div
+                ref={body}
+                className="dr-slog__body dr-scroll"
+                // the logger column is as wide as the longest label shown, so every line's event starts in one place
+                style={{ "--logs-logger-width": `${Math.max(0, ...shown.map((record) => loggerLabel(record.logger ?? "", open.has(record)).length))}ch` } as CSSProperties}
+                onScroll={() => atBottom() !== follow && setFollow(atBottom())}>
                 {note && <div className="dr-slog__note">{note}</div>}
                 {shown.map((record) => (
                     <Record
