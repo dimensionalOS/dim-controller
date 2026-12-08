@@ -1,6 +1,6 @@
 // The Logs panel's filters and the Logs chip's count (core/logFeed.ts), and the panel closed in any layout until asked for.
 import { assertEquals } from "jsr:@std/assert@1"
-import { appendRecords, filterRecords, type LoggedRecord, MAX_RECORDS, unseenProblems } from "../src/core/logFeed.ts"
+import { activeFilters, appendRecords, emptyNote, filterRecords, type LoggedRecord, MAX_RECORDS, unseenProblems } from "../src/core/logFeed.ts"
 import { normalizeArrangement, showPanel } from "../src/ui/workspace.ts"
 
 const record = (timestamp: string, level: string, logger: string, event: string): LoggedRecord => ({ timestamp, level, logger, event, raw: JSON.stringify({ event, level, logger, timestamp }) })
@@ -38,4 +38,18 @@ Deno.test("the Logs panel is closed in a layout saved before it existed, and ope
     assertEquals([old.right, old.closed], [["settings", "tf"], ["logs"]])
     const shown = normalizeArrangement(showPanel(old, "logs"), ids)
     assertEquals([shown.right, shown.closed], [["settings", "tf", "logs"], []])
+})
+
+Deno.test("an empty panel says why: the gateway, an empty log, or the filters that hide every line by name", () => {
+    const none = { level: "debug", query: "", group: "" }
+    assertEquals(emptyNote({ runId: null, records: [], note: "Can't reach the log source" }, none, 0), "Can't reach the log source")
+    assertEquals(emptyNote({ runId: "run-1", records: [], note: null }, none, 0), "No log lines yet in run-1.")
+    assertEquals(emptyNote({ runId: "run-1", records: RECORDS, note: null }, none, 4), null)
+    // the default detail (warning) hides a log of only info lines: the note names it, never "no filters"
+    const infoOnly = [RECORDS[0], RECORDS[0]]
+    const detail = { level: "warning", query: "", group: "" }
+    assertEquals(filterRecords(infoOnly, detail).length, 0)
+    assertEquals(emptyNote({ runId: "run-1", records: infoOnly, note: null }, detail, 0), "None of the 2 lines read matches detail: warning and up.")
+    assertEquals(activeFilters({ level: "info", query: " plan ", group: "nav" }), ["detail: info and up", 'search "plan"', 'group "nav"'])
+    assertEquals(activeFilters(none), [])
 })

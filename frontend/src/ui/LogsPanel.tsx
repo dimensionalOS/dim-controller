@@ -1,7 +1,8 @@
 // The running blueprint's dimos log (core/logFeed.ts) as a panel: a search on top; it follows the newest line while
 // scrolled to the bottom. The detail (the lowest level shown) is picked by clicking a line's level, the group (one
-// logger, or any whose name has the typed text) by clicking its logger, each in a picker under that line; a set group
-// shows on top until cleared. Each logger has its own color (from its name's hash). Each record is one line until
+// logger, or any whose name has the typed text) by clicking its logger, each in a picker under that line; the detail
+// shows on top (a click picks it there too, so it can be changed while it hides every line), and a set group shows on
+// top until cleared. With no line shown, the panel says why: no gateway, an empty log, or which filters hide them all. Each logger has its own color (from its name's hash). Each record is one line until
 // clicked (its fields and traceback unfold under it), so a long log scrolls quickly; a long line runs on and the panel
 // scrolls sideways, with the loggers right-aligned in one column. While it shows, every record
 // counts as seen, so the bar's Logs chip (ui/BarChips.tsx) goes away.
@@ -9,7 +10,7 @@ import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo
 import { Card, LOG_LEVELS, SearchInput, Segmented, splitRecord, TextInput, Traceback } from "dimos-react"
 import { useStore } from "../core/store.ts"
 import { hashHue } from "../core/hashHue.ts"
-import { filterRecords, type LogFilter, logFeed, type LoggedRecord } from "../core/logFeed.ts"
+import { activeFilters, emptyNote, filterRecords, type LogFilter, logFeed, type LoggedRecord } from "../core/logFeed.ts"
 import { readLocal, writeLocal } from "../core/videoQuality.ts"
 import { useWorkspaceApi } from "./Workspace.tsx"
 import { useDismiss } from "./Panel.tsx"
@@ -155,10 +156,10 @@ export function LogsPanel() {
     const [filter, setFilter] = useState<LogFilter>(() => ({ level: "warning", query: "", group: "", ...readLocal<Partial<LogFilter>>(FILTER_KEY, {}) }))
     const [follow, setFollow] = useState(true)
     const [open, setOpen] = useState<ReadonlySet<LoggedRecord>>(() => new Set())
-    // the line whose level or logger was clicked: its picker shows under it
-    const [picking, setPicking] = useState<{ record: LoggedRecord; kind: "level" | "group" } | null>(null)
+    // the line whose level or logger was clicked: its picker shows under it (no line: the detail chip on top was)
+    const [picking, setPicking] = useState<{ record: LoggedRecord | null; kind: "level" | "group" } | null>(null)
     const dark = useDarkTheme()
-    const pick = (record: LoggedRecord, kind: "level" | "group") => setPicking(picking?.record === record && picking.kind === kind ? null : { record, kind })
+    const pick = (record: LoggedRecord | null, kind: "level" | "group") => setPicking(picking?.record === record && picking.kind === kind ? null : { record, kind })
     const body = useRef<HTMLDivElement>(null)
     const change = (patch: Partial<LogFilter>) => {
         const next = { ...filter, ...patch }
@@ -194,10 +195,14 @@ export function LogsPanel() {
         setOpen(next)
     }
     const run = feed.runId ? `${feed.runId}${feed.running ? "" : " (stopped)"}` : null
-    const note = feed.note ?? (feed.runId && !shown.length ? (feed.records.length ? "Nothing matches these filters." : "No log lines yet.") : null)
+    const note = emptyNote(feed, filter, matching.length)
+    const filtered = !matching.length && feed.records.length > 0 && activeFilters(filter).length > 0
     return (
         <div className="dr-slog logs-panel" data-testid="logs-panel">
             <div className="dr-slog__tools logs-tools">
+                <button type="button" className="logs-group-chip logs-lv" title="The detail: the lowest level shown. Click to pick another" data-testid="logs-detail-chip" onClick={() => pick(null, "level")}>
+                    {filter.level}+
+                </button>
                 {filter.group && (
                     <button type="button" className="logs-group-chip" title="Showing only this group: clear it" style={{ color: loggerColor(filter.group, dark) }} data-testid="logs-group-chip" onClick={() => change({ group: "" })}>
                         {filter.group.split("/").slice(-2).join("/")} ✕
@@ -206,13 +211,28 @@ export function LogsPanel() {
                 <SearchInput className="logs-search" placeholder={`search ${feed.records.length} logs`} aria-label="search the log" title={run ?? undefined} value={filter.query} onChange={(query) => change({ query })} />
                 {open.size > 0 && <button type="button" className="link logs-fold-all" onClick={() => setOpen(new Set())}>fold all</button>}
             </div>
+            {picking?.record === null && (
+                <LevelPicker
+                    level={filter.level}
+                    onPick={(level) => {
+                        change({ level })
+                        setPicking(null)
+                    }}
+                    onClose={() => setPicking(null)}
+                />
+            )}
             <div
                 ref={body}
                 className="dr-slog__body dr-scroll"
                 // the logger column is as wide as the longest label shown, so every line's event starts in one place
                 style={{ "--logs-logger-width": `${Math.max(0, ...shown.map((record) => loggerLabel(record.logger ?? "", open.has(record)).length))}ch` } as CSSProperties}
                 onScroll={() => atBottom() !== follow && setFollow(atBottom())}>
-                {note && <div className="dr-slog__note">{note}</div>}
+                {note && (
+                    <div className="dr-slog__note" data-testid="logs-note">
+                        {note}
+                        {filtered && <> <button type="button" className="link" data-testid="logs-show-all" onClick={() => change({ level: "debug", query: "", group: "" })}>show every line</button></>}
+                    </div>
+                )}
                 {shown.map((record) => (
                     <Record
                         key={keyOf(record)}

@@ -75,6 +75,34 @@ export function filterRecords(records: LoggedRecord[], filter: LogFilter): Logge
     )
 }
 
+/** The filters that hide something: the detail when above the lowest level, the search, the group. */
+export function activeFilters(filter: LogFilter): string[] {
+    return [
+        levelRank(filter.level) > 0 && `detail: ${filter.level} and up`,
+        filter.query.trim() && `search "${filter.query.trim()}"`,
+        filter.group.trim() && `group "${filter.group.trim()}"`,
+    ].filter((part): part is string => !!part)
+}
+
+/** Why the panel shows no line, or null when it shows some: the feed's own reason, an empty log, or the filters by name. */
+export function emptyNote(feed: Pick<LogFeedState, "runId" | "records" | "note">, filter: LogFilter, matching: number): string | null {
+    if (feed.note) {
+        return feed.note
+    }
+    if (!feed.runId) {
+        return "Asking the dimos gateway for the run's log..."
+    }
+    if (!feed.records.length) {
+        return `No log lines yet in ${feed.runId}.`
+    }
+    if (matching) {
+        return null
+    }
+    const lines = `${feed.records.length} line${feed.records.length === 1 ? "" : "s"}`
+    const filters = activeFilters(filter)
+    return filters.length ? `None of the ${lines} read matches ${filters.join(", ")}.` : `None of the ${lines} read can be shown.`
+}
+
 /** `records` then `more`, the oldest dropped past MAX_RECORDS. */
 export function appendRecords(records: LoggedRecord[], more: LoggedRecord[]): LoggedRecord[] {
     const all = records.length ? [...records, ...more] : more
@@ -177,9 +205,10 @@ class LogFeed {
                 throw new Error(String(response.status))
             }
             page = await response.json()
-        } catch {
+        } catch (error) {
             if (first) {
-                this.state.update({ note: "No dimos gateway here (Desktop's /gateways/dimos/): no logs to show." })
+                const why = error instanceof Error ? error.message : String(error)
+                this.state.update({ note: `Can't reach the log source, the dimos gateway (Desktop's /gateways/dimos/): ${/^\d+$/.test(why) ? `HTTP ${why}` : why}.` })
             }
             return
         }
