@@ -176,8 +176,7 @@ struct Active {
     seen: Arc<Mutex<BTreeSet<String>>>,
     logs: LogTailer,
     /// asks for the meshes and the sim world the recorded announcements name (asks.rs)
-    asks: Arc<Asks>,
-}
+    asks: Arc<Asks>,}
 
 /// Where dimos's jsonl logs are: run log dirs, and logs roots holding one dir per run (logs.rs).
 #[derive(Deserialize, Default, Debug)]
@@ -384,6 +383,28 @@ impl State {
         Ok(subscriber)
     }
 
+    /// Records every host's run log lines (logs.rs HOST_LOGS_KEY), each host on its own `/dimos/logs/host-<id>`.
+    async fn subscribe_host_logs(&self, recorder: &Arc<Recorder>) -> anyhow::Result<zenoh::pubsub::Subscriber<()>> {
+        let recorder = recorder.clone();
+        self.session()
+            .await?
+            .declare_subscriber(crate::logs::HOST_LOGS_KEY)
+            .callback(move |sample| {
+                let key = sample.key_expr().as_str();
+                let Some(topic) = crate::logs::host_topic(key) else {
+                    return;
+                };
+                let host = &topic[crate::logs::LOG_TOPIC_PREFIX.len() + "host-".len()..];
+                let bytes = sample.payload().to_bytes();
+                for line in String::from_utf8_lossy(&bytes).lines().filter(|line| !line.trim().is_empty()) {
+                    let log = crate::logs::host_line_to_log(line, host, record::now_nanos());
+                    recorder.offer_encoded(&topic, crate::logs::encoded(&log));
+                }
+            })
+            .await
+            .map_err(|error| anyhow::anyhow!("subscribe {}: {error}", crate::logs::HOST_LOGS_KEY))
+    }
+
     /// Records `keys`, or with none the whole bus but the unticked topics (lv.record.topics).
     pub async fn start(
         &self,
@@ -426,7 +447,7 @@ impl State {
             keys.push(NAMED_LOCATIONS_KEY.to_string());
         }
         let keys: Vec<String> = keys.iter().map(|key| run_domain::wire(key, &domain)).collect();
-        for key in keys {
+        for key in keys.iter().cloned() {
             if !covered(&started.keys, &key) && started.keys.insert(key.clone()) {
                 match self.subscribe(&recorder, &asks, &started.seen, &key).await {
                     Ok(subscriber) => started.subscribers.push(subscriber),
@@ -434,6 +455,19 @@ impl State {
                         asks.stop();
                         return Err(error);
                     }
+                }
+            }
+        }
+        // every host's run log (a remote host's is only on the bus), while the run's logs are recorded
+        if options.logs && !keys.is_empty() {
+            match self.subscribe_host_logs(&recorder).await {
+                Ok(subscriber) => {
+                    started.keys.insert(crate::logs::HOST_LOGS_KEY.to_string());
+                    started.subscribers.push(subscriber);
+                }
+                Err(error) => {
+                    asks.stop();
+                    return Err(error);
                 }
             }
         }
@@ -1145,6 +1179,38 @@ mod tests {
         robot.close().await.unwrap();
     }
 
+    /// A hosted run's remote hosts keep their log files on their own machines: their lines are recorded from the bus,
+    /// one channel per host.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_recording_holds_every_hosts_run_log() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let mut config = zenoh::Config::default();
+        config.insert_json5("listen/endpoints", &format!(r#"["tcp/127.0.0.1:{port}"]"#)).unwrap();
+        config.insert_json5("scouting/multicast/enabled", "false").unwrap();
+        let robot = zenoh::open(config).await.unwrap();
+        let dir = temp_dir("hostlogs");
+        let state = Arc::new(State::new(dir.clone(), format!("tcp/127.0.0.1:{port}")));
+        let app = crate::api::test_router(state.clone());
+        let (status, body) = call(&app, "POST", "/api/recorder/start", r#"{"keys":["dimos/test_cmd/geometry_msgs.Twist"],"name":"hostlogs.mcap"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        robot.put("dimos/runs/20261209-154356-6040-m20/logs/deef834b", "16:02:26.135 [inf][dimos/core/native_module.py   ] dock sweeps\n").await.unwrap();
+        robot.put("dimos/runs/20261209-154356-6040-m20/logs/a3fab2f4", "16:02:27.000 [war][dimos/core/native_module.py   ] slow\n").await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let (status, body) = call(&app, "POST", "/api/recorder/stop", "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let bytes = std::fs::read(dir.join("hostlogs.mcap")).unwrap();
+        let logs: Vec<(String, Value)> = mcap::MessageStream::new(&bytes)
+            .unwrap()
+            .map(|message| message.unwrap())
+            .map(|message| (message.channel.topic.clone(), serde_json::from_slice(&message.data).unwrap()))
+            .collect();
+        let topics: BTreeSet<&str> = logs.iter().map(|(topic, _)| topic.as_str()).collect();
+        assert_eq!(topics, BTreeSet::from(["/dimos/logs/host-a3fab2f4", "/dimos/logs/host-deef834b"]));
+        assert!(logs.iter().any(|(_, log)| log["message"] == "dock sweeps" && log["level"] == 2));
+        robot.close().await.unwrap();
+    }
+
     /// Named locations are sent only on a change or when asked: a recording of other keys still asks at its start, so the
     /// file holds the list (and can be a premap with its locations).
     #[tokio::test(flavor = "multi_thread")]
@@ -1571,3 +1637,4 @@ mod tests {
         assert_eq!(body["settings"]["image_format"], "png");
     }
 }
+

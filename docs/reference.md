@@ -314,6 +314,9 @@ The running dimos's own logs go into the same file. When recording starts the ba
 every `*.jsonl` there, new lines only (plus new files, runs that start mid-recording, truncation). Each line becomes a
 `foxglove.Log` (JSON) on `/dimos/logs/<file stem>` (e.g. `/dimos/logs/main`), stamped with the line's own time, so
 Foxglove's Log panel shows it; the original record is kept whole in its `fields` key (and the file in `source`).
+A hosted run's other machines (`dimos host` on each board) keep their log files there, so their lines are recorded
+from the bus instead: every host's printed lines (`dimos/runs/<run id>/logs/<host id>`) on `/dimos/logs/host-<host id>`,
+at the time they arrive (this machine's host is on the bus too, so its lines are in both).
 
 ## Location labels
 

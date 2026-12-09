@@ -154,6 +154,18 @@ impl Recorder {
         }
     }
 
+    /// An already-encoded message, now, from a zenoh callback: shed (and counted dropped) when the queue is full
+    /// rather than holding up zenoh.
+    pub fn offer_encoded(&self, topic: &str, encoded: Encoded) {
+        let Some(sender) = self.sender.lock().unwrap().clone() else {
+            return;
+        };
+        let sample = Sample { topic: topic.to_string(), body: Body::Encoded(encoded), log_time: now_nanos() };
+        if let Err(TrySendError::Full(_)) = sender.try_send(sample) {
+            self.counters.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     /// Counts a message left out by its stream's max rate.
     pub fn skip(&self) {
         self.counters.skipped.fetch_add(1, Ordering::Relaxed);

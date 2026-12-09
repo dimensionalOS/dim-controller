@@ -180,6 +180,47 @@ pub fn to_log(line: &str, source: &str, received: u64) -> (u64, Value) {
     (time, log)
 }
 
+/// dimos's own key for a hosted run's log lines, every host's (dimos/hosted/protocol.py RUN_LOG_KEY: the line each
+/// fragment prints, as text, at `dimos/runs/<run id>/logs/<host id>`). A remote host's lines are only there: its log
+/// files stay on its own machine.
+pub const HOST_LOGS_KEY: &str = "dimos/runs/*/logs/*";
+
+/// `/dimos/logs/host-<host id>` for a host's run log key (none for any other key).
+pub fn host_topic(key: &str) -> Option<String> {
+    let host = key.strip_prefix("dimos/runs/")?.split_once("/logs/")?.1;
+    let clean = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    clean.then(|| format!("{LOG_TOPIC_PREFIX}host-{host}"))
+}
+
+/// One of a host's printed lines (`16:02:25.095 [war][dimos/core/native_module.py   ] message`) as a foxglove.Log at
+/// `received`: its level and logger from the brackets; a line not in that shape is kept whole, level UNKNOWN.
+pub fn host_line_to_log(line: &str, source: &str, received: u64) -> Value {
+    let line = line.trim_end();
+    let parsed = line.split_once(" [").and_then(|(_, rest)| {
+        let (short, rest) = rest.split_once("][")?;
+        let (logger, message) = rest.split_once("] ")?;
+        Some((short, logger.trim(), message))
+    });
+    let (level, logger, message) = match parsed {
+        Some((short, logger, message)) => {
+            let full = match short {
+                "deb" => "debug",
+                "inf" => "info",
+                "war" => "warning",
+                "err" => "error",
+                "cri" => "critical",
+                other => other,
+            };
+            (level(full), logger, message)
+        }
+        None => (0, "", line),
+    };
+    json!({
+        "timestamp": stamp(received), "level": level, "message": message, "name": logger,
+        "file": if logger.ends_with(".py") { logger } else { "" }, "line": 0, "source": source, "fields": Value::Null,
+    })
+}
+
 pub fn stamp(nanos: u64) -> Value {
     json!({ "sec": nanos / 1_000_000_000, "nsec": nanos % 1_000_000_000 })
 }
@@ -562,6 +603,20 @@ mod tests {
         let (time, log) = to_log(r#"{"event": "hi", "timestamp": "soon"}"#, "x", 42);
         assert_eq!(time, 42);
         assert_eq!(log["fields"]["event"], "hi");
+    }
+
+    #[test]
+    fn a_hosts_printed_line_becomes_a_foxglove_log() {
+        assert_eq!(host_topic("dimos/runs/20261209-154356-6040-m20/logs/deef834b").as_deref(), Some("/dimos/logs/host-deef834b"));
+        assert_eq!(host_topic("dimos/runs/r/live"), None);
+        let log = host_line_to_log("16:02:26.135 [inf][dimos/core/native_module.py   ] dock sweeps found=101\n", "deef834b", 7);
+        assert_eq!(log["level"], 2);
+        assert_eq!(log["name"], "dimos/core/native_module.py");
+        assert_eq!(log["file"], "dimos/core/native_module.py");
+        assert_eq!(log["message"], "dock sweeps found=101");
+        assert_eq!(log["timestamp"]["nsec"], 7);
+        let raw = host_line_to_log("Traceback (most recent call last):", "h", 0);
+        assert_eq!((raw["level"].as_u64(), raw["message"].as_str()), (Some(0), Some("Traceback (most recent call last):")));
     }
 
     #[test]
