@@ -12,6 +12,7 @@ mod desktop;
 mod dimos_app;
 mod drive;
 mod frontend;
+mod gps;
 mod image;
 mod layout;
 mod logs;

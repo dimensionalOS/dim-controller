@@ -305,7 +305,9 @@ keys records the same set). **…** opens the options: the folder (Desktop's sha
 five biggest streams by live bandwidth (measured by the backend, `GET api/recorder/streams`) each with a switch to leave
 it out, and **See recordings**, which opens the Recordings app (or offers to install it). **Advanced** has the image
 format (raw, png / jpeg xl lossless, webp, jpeg), mcap chunk compression, whether new streams join, whether dimos's logs
-go in, and every stream with its rate, a switch and a max rate (messages per second; the rest are skipped). The options
+go in, **Device GPS** (off by default; this browser's location, asked for when it's turned on: each fix as a
+`sensor_msgs.NavSatFix` on `/device_gps`, speed and heading as a `geometry_msgs.TwistStamped` on `/device_gps_velocity`;
+browsers give a location only to an https page), and every stream with its rate, a switch and a max rate (messages per second; the rest are skipped). The options
 are saved in the backend (`lv.record.options`, `lv.record.topics`; `PUT api/recorder/settings`). Known types are
 written as ROS 2 CDR so Foxglove opens the file; anything else is kept as raw LCM bytes with its type name.
 

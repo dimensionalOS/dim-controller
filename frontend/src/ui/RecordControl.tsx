@@ -1,7 +1,7 @@
 // Recording, floating at the top left of the view (a panel opens below it): a red Record button (while recording: "Stop recording", its time, size and stream count) and "…", which opens
 // the options: the folder, the biggest streams by live bandwidth (each can be left out), See recordings, and an
-// Advanced section (image format, chunk compression, new topics, dimos logs, every stream with its rate and a max
-// rate). Every topic is recorded unless turned off; the options are saved in the backend (lv.record.options).
+// Advanced section (image format, chunk compression, new topics, dimos logs, this device's GPS, every stream with its
+// rate and a max rate). Every topic is recorded unless turned off; the options are saved in the backend (lv.record.options).
 import { useEffect, useRef, useState } from "react"
 import type { ViewerApp } from "../core/app.ts"
 import { persistentStore, useStore } from "../core/store.ts"
@@ -10,6 +10,7 @@ import { biggestStreams, formatBytes, formatClock, formatRate, inRecordingsFolde
 import type { Topic } from "../core/transport.ts"
 import { Alert, Badge, Button, Card, Checkbox, Field, Heading, Label, NumberInput, Select, Text, TextInput, Toggle } from "dimos-react"
 import { Icon } from "./icons.tsx"
+import { deviceGps, followDeviceGps, setDeviceGps } from "../core/deviceGps.ts"
 import { appInstalled, openApp, underDesktop } from "dimos-react/dim-app/desktop.js"
 
 /** Start recording (what the options pick) or stop the one running: the Record button's and the palette's. */
@@ -35,6 +36,10 @@ export function RecordControl({ app }: { app: ViewerApp }) {
     const active = status.recording.active
     const selected = topics.filter((topic) => isRecorded(topic.key, chosen))
     const busy = pending.action !== null
+
+    const gpsOn = useStore(deviceGps).on
+    // this device's location joins the recording while it runs (Advanced → Device GPS)
+    useEffect(() => followDeviceGps(active, (fix) => recorder.gps(fix)), [active, gpsOn])
 
     // a hash link (#record, as other apps open it with) opens the options
     useEffect(() => {
@@ -114,6 +119,7 @@ function RecordOptions({ app, error, onClose }: { app: ViewerApp; error: string 
     const streams = useStore(recorder.streams)
     const { topics } = useStore(app.connection.status)
     const chosen = useStore(recordedTopics)
+    const gps = useStore(deviceGps)
     const [advanced, setAdvanced] = useState(() => {
         try {
             return localStorage.getItem("controller.record.advanced") === "1"
@@ -283,6 +289,11 @@ function RecordOptions({ app, error, onClose }: { app: ViewerApp; error: string 
                     </Field>
                     <Field inline label="New topics"><Toggle value={options.recordNew} onChange={(recordNew) => run(recorder.settings({ recordNew }))} label="join a running recording" /></Field>
                     <Field inline label="dimos logs"><Toggle value={options.logs} onChange={(logs) => run(recorder.settings({ logs }))} label="record the running dimos's logs" /></Field>
+                    <Field inline label="Device GPS" title="This device's location (the browser asks to share it), as /device_gps; off by default">
+                        <Toggle value={gps.on} onChange={(on) => setDeviceGps(on)} label="record this device's location" />
+                    </Field>
+                    {gps.problem && <p className="problem" data-testid="device-gps-problem">{gps.problem}</p>}
+                    {gps.on && active && <p className="hint" data-testid="device-gps-fixes">{gps.fixes.toLocaleString()} location fixes recorded</p>}
                     <div className="all-streams-head">
                         <Label>All streams · {recordedCount} of {all.length}</Label>
                         <span className="all-streams-actions">

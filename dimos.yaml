@@ -1028,6 +1028,50 @@ provides:
                                 required:
                                     - poses
                                 type: object
+        /api/recorder/gps:
+            post:
+                description: >-
+                    Record a page's location (the browser's Geolocation API, sent while Recording options → Advanced
+                    → Device GPS is on) into the running recording: each fix as a sensor_msgs.NavSatFix on
+                    /device_gps (the 95% accuracies as variances, header stamp = the device's fix time) and, when
+                    speed is given, a geometry_msgs.TwistStamped on /device_gps_velocity (east, north in m/s).
+                    Returns {recorded} (messages written); 409 if not recording, 400 for a bad fix.
+                x-when: you want a device's own location in the running recording
+                requestBody:
+                    content:
+                        application/json:
+                            schema:
+                                properties:
+                                    accuracy:
+                                        description: 'horizontal accuracy, metres (95%)'
+                                        type: number
+                                    altitude:
+                                        description: 'metres above the WGS84 ellipsoid, or null'
+                                        type: number
+                                    altitudeAccuracy:
+                                        description: 'metres (95%), or null'
+                                        type: number
+                                    heading:
+                                        description: 'degrees clockwise from true north, or null'
+                                        type: number
+                                    latitude:
+                                        description: degrees
+                                        type: number
+                                    longitude:
+                                        description: degrees
+                                        type: number
+                                    speed:
+                                        description: 'metres per second, or null'
+                                        type: number
+                                    timestamp:
+                                        description: ms since the epoch the fix was taken (GeolocationPosition.timestamp)
+                                        type: number
+                                required:
+                                    - accuracy
+                                    - latitude
+                                    - longitude
+                                    - timestamp
+                                type: object
 nix:
     cache:
         aarch64-linux:

@@ -168,6 +168,11 @@ class RecorderClient {
         await this.#act("start", () => call("/start", { method: "POST", body: JSON.stringify(keys ? { keys } : {}) }))
     }
 
+    /** Records one of this device's location fixes into the running recording (core/deviceGps.ts). */
+    async gps(fix: object) {
+        await call("/gps", { method: "POST", body: JSON.stringify(fix) })
+    }
+
     async stop() {
         await this.#act("stop", () => call("/stop", { method: "POST" }))
     }

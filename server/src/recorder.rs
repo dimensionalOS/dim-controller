@@ -176,7 +176,9 @@ struct Active {
     seen: Arc<Mutex<BTreeSet<String>>>,
     logs: LogTailer,
     /// asks for the meshes and the sim world the recorded announcements name (asks.rs)
-    asks: Arc<Asks>,}
+    asks: Arc<Asks>,    /// device GPS fixes recorded (their header seq)
+    gps_fixes: AtomicU64,
+}
 
 /// Where dimos's jsonl logs are: run log dirs, and logs roots holding one dir per run (logs.rs).
 #[derive(Deserialize, Default, Debug)]
@@ -439,6 +441,7 @@ impl State {
             seen: Arc::default(),
             logs: tailer,
             asks: asks.clone(),
+            gps_fixes: AtomicU64::new(0),
         };
         let mut keys = keys.map_or_else(|| vec![BUS.to_string()], with_answers);
         // (a start naming no keys records nothing, named locations included)
@@ -496,6 +499,21 @@ impl State {
             }
         }
         Ok(added)
+    }
+
+    /// A page's location fix (gps.rs) into the running recording; returns the messages written.
+    pub async fn gps(&self, fix: &crate::gps::Fix) -> anyhow::Result<usize> {
+        let active = self.active.lock().await;
+        let Some(active) = active.as_ref() else {
+            anyhow::bail!("not recording");
+        };
+        let seq = active.gps_fixes.fetch_add(1, Ordering::Relaxed) as u32;
+        active.recorder.offer(crate::gps::FIX_TOPIC, Some(crate::gps::FIX_TYPE), &crate::gps::nav_sat_fix(fix, seq));
+        let Some(velocity) = crate::gps::velocity(fix, seq) else {
+            return Ok(1);
+        };
+        active.recorder.offer(crate::gps::VELOCITY_TOPIC, Some(crate::gps::VELOCITY_TYPE), &velocity);
+        Ok(2)
     }
 
     /// Log dirs found mid-recording (a run that started after it) join it.
@@ -848,6 +866,20 @@ pub async fn add_logs(
     let logs: LogDirs = serde_json::from_value(body).unwrap_or_default();
     match state.add_logs(logs).await {
         Ok(dirs) => Json(json!({ "dirs": dirs })).into_response(),
+        Err(problem) => error(StatusCode::CONFLICT, problem),
+    }
+}
+
+pub async fn gps(
+    Extract(state): Extract<Arc<State>>,
+    crate::api::Body(body): crate::api::Body,
+) -> Response {
+    let fix: crate::gps::Fix = match serde_json::from_value(body) {
+        Ok(fix) => fix,
+        Err(problem) => return error(StatusCode::BAD_REQUEST, format!("a GeolocationPosition's coords and timestamp: {problem}")),
+    };
+    match state.gps(&fix).await {
+        Ok(recorded) => Json(json!({ "recorded": recorded })).into_response(),
         Err(problem) => error(StatusCode::CONFLICT, problem),
     }
 }
@@ -1209,6 +1241,33 @@ mod tests {
         assert_eq!(topics, BTreeSet::from(["/dimos/logs/host-a3fab2f4", "/dimos/logs/host-deef834b"]));
         assert!(logs.iter().any(|(_, log)| log["message"] == "dock sweeps" && log["level"] == 2));
         robot.close().await.unwrap();
+    }
+
+    /// A page's GPS fixes (Recording options → Advanced → Device GPS) go into the running recording as their own streams.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_devices_gps_fixes_are_recorded() {
+        let dir = temp_dir("gps");
+        let state = Arc::new(State::new(dir.clone(), String::new()));
+        let app = crate::api::test_router(state.clone());
+        let fix = r#"{"timestamp":1796803346000,"latitude":30.6,"longitude":-96.3,"accuracy":4.9,"altitude":null,"altitudeAccuracy":null,"heading":90,"speed":1.5}"#;
+        let (status, _) = call(&app, "POST", "/api/recorder/gps", fix).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, body) = call(&app, "POST", "/api/recorder/start", r#"{"keys":[],"name":"gps.mcap"}"#).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let (status, body) = call(&app, "POST", "/api/recorder/gps", fix).await;
+        assert_eq!((status, body["recorded"].as_u64()), (StatusCode::OK, Some(2)), "{body}");
+        let (status, _) = call(&app, "POST", "/api/recorder/gps", r#"{"latitude":1}"#).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, body) = call(&app, "POST", "/api/recorder/stop", "").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let bytes = std::fs::read(dir.join("gps.mcap")).unwrap();
+        let channels: BTreeMap<String, String> = mcap::MessageStream::new(&bytes)
+            .unwrap()
+            .map(|message| message.unwrap())
+            .map(|message| (message.channel.topic.clone(), message.channel.schema.as_ref().map(|schema| schema.name.clone()).unwrap_or_default()))
+            .collect();
+        assert_eq!(channels.get("/device_gps").map(String::as_str), Some("sensor_msgs/msg/NavSatFix"));
+        assert_eq!(channels.get("/device_gps_velocity").map(String::as_str), Some("geometry_msgs/msg/TwistStamped"));
     }
 
     /// Named locations are sent only on a change or when asked: a recording of other keys still asks at its start, so the
