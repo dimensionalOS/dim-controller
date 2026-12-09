@@ -116,7 +116,7 @@ function cloudScene(tf: TfTree, history: TfHistory, mode: "latest" | "accumulate
     entry.settings.update({ mode })
     const stream = subscriptions.find((item) => item.options.encoding)!
     // each frame's points, made on its first scan (layers/pointcloud.tsx: one cloud per topic and frame)
-    const pointsOf = (frameId = "lidar") => added[0].getObjectByName(frameId) as THREE.Points
+    const pointsOf = (frameId = "lidar") => added[0].children.find((cloud) => cloud.children[0]?.name === frameId)?.children[0] as THREE.Points
     const frame = (now: number) => onFrames.forEach((callback) => callback({ now, fixedFrame: "world" }))
     return {
         /** one compact scan, its frame_id on its message header (zenoh-gateway 0.5.32+) unless `header` is false */
@@ -130,6 +130,13 @@ function cloudScene(tf: TfTree, history: TfHistory, mode: "latest" | "accumulate
             return new Vector3(position.getX(index), position.getY(index), position.getZ(index)).applyMatrix4(points.matrix)
         },
         visible: (frameId: string) => !!pointsOf(frameId)?.visible && pointsOf(frameId).geometry.drawRange.count > 0,
+        /** the frames that have a cloud */
+        frames: () => added[0].children.map((child) => child.children[0]?.name),
+        /** points a frame's buffers hold */
+        capacity: (frameId: string) => pointsOf(frameId).geometry.getAttribute("position").count,
+        /** a frame's color range [low, high] */
+        colorRange: (frameId: string) => ((pointsOf(frameId).material as THREE.ShaderMaterial).uniforms.uRange.value as { x: number; y: number }),
+        settings: entry.settings,
         frame,
         close: () => manager.setPaused(true),
         problem: () => manager.entries.get().list.find((item) => item.topic.key === lidar.key)!.status?.problem,
@@ -196,6 +203,62 @@ Deno.test("two frames on one topic: each its own cloud with its own transform, a
         performance.now = realNow
     }
     scene.close()
+})
+
+Deno.test("one frame on a topic: a new scan replaces the last; no frame_id is one cloud, as a topic was", () => {
+    const { tree, history, set } = feed()
+    set("world", "lidar", [0, 0, 0], none, 0, true)
+    const scene = cloudScene(tree, history, "latest")
+    scene.scan([1, 0, 0, 2, 0, 0], 100)
+    scene.scan([3, 0, 0], 110)
+    scene.frame(110)
+    assertEquals(scene.frames(), ["lidar"])
+    assertAlmostEquals(scene.drawn(0).x, 3, 1e-6)
+    assertEquals(scene.visible("lidar"), true)
+    scene.scan([4, 0, 0], 120, true, "")
+    scene.scan([5, 0, 0], 130, true, "")
+    scene.frame(130)
+    assertEquals(scene.frames().toSorted(), ["", "lidar"])
+    assertAlmostEquals(scene.drawn(0, "").x, 5, 1e-6)
+    scene.close()
+})
+
+Deno.test("front and rear lidars on one topic share its maxPoints and its color range", () => {
+    const { tree, history, set } = feed()
+    set("world", "front_lidar", [0, 0, 0], none, 0, true)
+    set("world", "rear_lidar", [0, 0, 0], none, 0, true)
+    const scene = cloudScene(tree, history, "accumulate")
+    scene.settings.update({ maxPoints: 100 })
+    scene.scan([0, 0, 0, 0, 0, 1], 100, true, "front_lidar")
+    assertEquals(scene.capacity("front_lidar"), 100, "alone, a frame has the whole budget")
+    scene.scan([0, 0, 2, 0, 0, 3], 110, true, "rear_lidar")
+    scene.scan([0, 0, 0, 0, 0, 1], 120, true, "front_lidar")
+    assertEquals(scene.capacity("rear_lidar"), 50)
+    assertEquals(scene.capacity("front_lidar"), 50, "a second frame halves the first's ring")
+    // one height reads as one color on both: the range is the topic's
+    assertEquals(scene.colorRange("front_lidar").y, scene.colorRange("rear_lidar").y)
+    scene.close()
+})
+
+Deno.test("a topic whose frames' scans exceed maxPoints drops the frame quiet longest", () => {
+    const { tree, history, set } = feed()
+    const realNow = performance.now
+    let now = realNow.call(performance)
+    try {
+        performance.now = () => now
+        const scene = cloudScene(tree, history, "latest")
+        scene.settings.update({ maxPoints: 4 })
+        for (const frame of ["a", "b", "c"]) {
+            set("world", frame, [0, 0, 0], none, 0, true)
+            now += 10
+            scene.scan([0, 0, 0, 1, 0, 0], now, true, frame)
+        }
+        // 6 points held over a budget of 4: the oldest frame goes, the newest two stay
+        assertEquals(scene.frames().toSorted(), ["b", "c"])
+        scene.close()
+    } finally {
+        performance.now = realNow
+    }
 })
 
 Deno.test("a scan with no TF path is not drawn, and says why", () => {

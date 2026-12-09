@@ -31,7 +31,8 @@ export interface CloudSettings {
     windowSeconds: number
     /** accumulating: only the newest this many scans are drawn (0: no limit but the window) */
     frames?: number
-    /** accumulate: ring capacity */
+    /** the topic's point budget: accumulating, its frames' rings split it; a topic holding more than this in its
+     * frames' newest scans drops the frame quiet longest */
     maxPoints: number
     /** color the points with a live camera picture where the camera sees them */
     camera?: CameraColorSettings
@@ -130,6 +131,14 @@ function sampleOf(positions: Float32Array, wanted: number): number[] {
     return out
 }
 
+/** What a topic's frames share, so its lidars read as one cloud and its memory stays the topic's. */
+interface TopicShare {
+    /** points one frame may keep when accumulating: the topic's maxPoints split between its frames */
+    budget(): number
+    /** the auto color range, eased over every frame's scans; null until the first */
+    range: [number, number] | null
+}
+
 /** One frame's cloud on a topic: its points placed by that frame's own transform. A topic can carry several frames (a
  * lidar and a camera's depth on the R1's /lidar), and each gets one of these, so one doesn't replace the other. */
 class FrameCloud {
@@ -142,8 +151,6 @@ class FrameCloud {
     #capacity = 0
     #write = 0
     #filled = 0
-    #range: [number, number] = [0, 2]
-    #rangeSeen = false
     #unsubscribe: (() => void)[] = []
     #fixedFrame: string
     /** the newest scan's timestamp (gateway ms): its TF is looked up as of then */
@@ -165,8 +172,11 @@ class FrameCloud {
     /** why it isn't drawn (no TF path), or null */
     problem: string | null = null
 
-    constructor(readonly context: LayerContext, readonly topic: Topic, readonly frame: string, settings: Store<CloudSettings>) {
+    #shared: TopicShare
+
+    constructor(readonly context: LayerContext, readonly topic: Topic, readonly frame: string, settings: Store<CloudSettings>, shared: TopicShare) {
         this.#settings = settings
+        this.#shared = shared
         this.#mode = settings.get().mode
         this.#fixedFrame = context.viewer.fixedFrame // a scan before the first frame isn't cleared as a fixed frame change
         this.#material = makePointMaterial(context.viewer.pixelsPerMeter)
@@ -207,7 +217,7 @@ class FrameCloud {
             this.clear()
         }
         this.#material.uniforms.uWindow.value = this.#window(this.#material.uniforms.uNow.value)
-        applyLook(this.#material, this.#look(), this.#range)
+        applyLook(this.#material, this.#look(), this.#shared.range ?? [0, 2])
         this.#syncSplatBudget()
         this.syncCamera()
         this.#syncBoxes()
@@ -338,7 +348,7 @@ class FrameCloud {
         this.#stamp = null
         this.#write = 0
         this.#filled = 0
-        this.#rangeSeen = false
+        this.#shared.range = null
         this.#geometry.setDrawRange(0, 0)
         this.#boxes.empty()
         this.context.viewer.requestRender()
@@ -365,8 +375,11 @@ class FrameCloud {
         // against the room itself rather than against an opinion about how it looks.
         lastPlacedSample = { stamp: timestamp, matrix: placement.elements.slice(), points: sampleOf(positions, 900) }
         const transform = accumulate ? placement : null
-        const wanted = accumulate ? Math.max(count, settings.maxPoints) : count
-        if (wanted > this.#capacity || (!accumulate && this.#capacity > 4 * Math.max(wanted, 1024))) {
+        const budget = this.#shared.budget()
+        const wanted = accumulate ? Math.max(count, budget) : count
+        // accumulating, a ring over its share (another frame came) shrinks to it, losing what it kept, once
+        const overShare = accumulate && this.#capacity > budget && budget >= count
+        if (wanted > this.#capacity || overShare || (!accumulate && this.#capacity > 4 * Math.max(wanted, 1024))) {
             this.#resize(accumulate ? wanted : Math.max(1024, 2 ** Math.ceil(Math.log2(wanted))))
         }
         const position = this.#geometry.getAttribute("position") as THREE.BufferAttribute
@@ -472,13 +485,13 @@ class FrameCloud {
                 low = 0
             }
         }
-        if (!this.#rangeSeen) {
-            this.#range = [low, high]
-            this.#rangeSeen = true
-        } else {
-            this.#range = [this.#range[0] + (low - this.#range[0]) * 0.2, this.#range[1] + (high - this.#range[1]) * 0.2]
-        }
-        applyLook(this.#material, this.#look(), this.#range)
+        const range = this.#shared.range
+        this.#shared.range = range ? [range[0] + (low - range[0]) * 0.2, range[1] + (high - range[1]) * 0.2] : [low, high]
+    }
+
+    /** the topic's color range onto this frame's points (any frame's scan moves it) */
+    applyRange() {
+        applyLook(this.#material, this.#look(), this.#shared.range ?? [0, 2])
     }
 
     /** `checkCamera`: once a second, whether the camera to color from came onto the bus or left it */
@@ -534,6 +547,10 @@ class FrameCloud {
 class CloudLayer {
     readonly root = new THREE.Group()
     #clouds = new Map<string, FrameCloud>()
+    #shared: TopicShare = {
+        budget: () => Math.floor(this.settings.get().maxPoints / Math.max(1, this.#clouds.size)),
+        range: null,
+    }
     #unsubscribe: (() => void)[] = []
     /** the bridge subscription at this viewer's preset (core/cloudQuality.ts) */
     #stream: CloudStream | null = null
@@ -571,7 +588,7 @@ class CloudLayer {
     #cloud(frame: string): FrameCloud {
         let cloud = this.#clouds.get(frame)
         if (!cloud) {
-            cloud = new FrameCloud(this.context, this.topic, frame, this.settings)
+            cloud = new FrameCloud(this.context, this.topic, frame, this.settings, this.#shared)
             this.#clouds.set(frame, cloud)
             this.root.add(cloud.root)
         }
@@ -583,8 +600,29 @@ class CloudLayer {
         const cloud = this.#cloud(frame)
         const problem = cloud.problem
         cloud.onCloud(positions, intensity, takenAt, arrivedAt)
+        this.#keepWithinBudget(cloud)
+        for (const each of this.#clouds.values()) {
+            each.applyRange()
+        }
         if (cloud.problem !== problem) {
             this.#report()
+        }
+    }
+
+    /** More frames' newest scans than the topic's maxPoints (frame_ids that keep changing): the quietest go first. */
+    #keepWithinBudget(newest: FrameCloud) {
+        const maxPoints = this.settings.get().maxPoints
+        let held = 0
+        for (const cloud of this.#clouds.values()) {
+            held += cloud.lastCount
+        }
+        const quietestFirst = [...this.#clouds.values()].filter((cloud) => cloud !== newest).sort((a, b) => a.lastSeen - b.lastSeen)
+        for (const cloud of quietestFirst) {
+            if (held <= maxPoints) {
+                break
+            }
+            held -= cloud.lastCount
+            this.#forget(cloud.frame)
         }
     }
 
