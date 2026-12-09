@@ -51,12 +51,18 @@ export function updatePlot(id: number, patch: Partial<PlotConfig>) {
 }
 
 /** A new plot (optionally already showing `keys`' first numbers); its workspace id. */
+/** plots added empty on this page, whose number picker opens once when they first show (not a saved one on every load) */
+const pickOnOpen = new Set<number>()
+
 export function addPlot(series: { key: string; field: string }[] = []): string {
     const plots = plotsOf(plotLayout.get())
     const id = Math.max(0, ...plots.map((plot) => plot.id)) + 1
     const withColors: PlotSeries[] = []
     for (const one of series) {
         withColors.push({ id: crypto.randomUUID().slice(0, 8), key: one.key, field: one.field, color: nextColor(withColors) })
+    }
+    if (!withColors.length) {
+        pickOnOpen.add(id)
     }
     plotLayout.update({ plots: [...plots, { ...DEFAULT_PLOT, id, series: withColors }] })
     return plotId(id)
@@ -99,8 +105,8 @@ function PlotPanel({ app, plot }: { app: ViewerApp; plot: PlotConfig }) {
     const off = !slot || slot.hidden || slot.collapsed
     const { topics } = useStore(app.connection.status)
     const [paused, setPaused] = useState<number | null>(null)
-    const [picking, setPicking] = useState(plot.series.length === 0)
-    // a state, not a ref: the picker opens on the first render of an empty plot, before a ref would be set
+    const [picking, setPicking] = useState(() => pickOnOpen.delete(plot.id))
+    // a state, not a ref: the picker opens on the first render of a plot just added, before a ref would be set
     const [addButton, setAddButton] = useState<HTMLElement | null>(null)
     const change = (patch: Partial<PlotConfig>) => updatePlot(plot.id, patch)
 
