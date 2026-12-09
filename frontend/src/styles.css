@@ -643,6 +643,8 @@ h3.dr-h3.first { margin-top: 4px; }
 .drive-hud.mobile { position: absolute; z-index: 7; }
 html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll-behavior: none; }
 .mobile .panel-body, .mobile .record-options, .mobile .record-topics { touch-action: pan-y; }
+/* a dr-scroll list (the Logs') scrolls both ways: its long lines run on sideways */
+.mobile .dr-scroll { touch-action: pan-x pan-y; }
 .mobile .field-label, .mobile .dr-field--inline > .dr-field-label { width: 70px; }
 .mobile .gradients { margin-left: 0; }
 .mobile .dr-select, .mobile .dr-input { font-size: 16px; } /* iOS zooms into anything smaller */
@@ -1014,6 +1016,10 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 /* a phone's Status / Settings / TF page: the whole screen, a back bar where the top buttons were */
 .mobile .lv-panel.zone-right { border-left-width: 0; }
 /* the action bar (ui/ActionBar.tsx): this machine's command buttons along the bottom of the main view */
+.app { --action-bar-h: 32px; }
+/* the main view's content ends above the action bar, which floats 8px over its bottom (2px padding round its buttons) */
+.lv-panel.zone-stage > .panel-content.panel-body { padding-bottom: calc(var(--action-bar-h) + 4px + 8px + 12px); }
+.lv-panel.zone-stage > .panel-content.logs-body { padding-bottom: calc(var(--action-bar-h) + 4px + 8px + 8px); }
 .action-bar { position: absolute; z-index: 8; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .action-bar-scroll { display: flex; gap: 6px; overflow-x: auto; min-width: 0; scrollbar-width: none; padding: 2px; }
 .action-bar-scroll::-webkit-scrollbar { display: none; }
@@ -1022,9 +1028,9 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .action-bar-scroll::after { content: ""; flex: none; width: 40vw; }
 .action-button-wrap { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .action-bar .dr-btn { flex: none; background: color-mix(in srgb, var(--card) 85%, transparent); backdrop-filter: blur(6px); }
-.action-bar-toggle.dr-btn--icon, .action-bar-edit.dr-btn--icon { width: 32px; height: 32px; padding: 0; }
+.action-bar-toggle.dr-btn--icon, .action-bar-edit.dr-btn--icon { width: var(--action-bar-h); height: var(--action-bar-h); padding: 0; }
 .action-bar.collapsed .action-bar-toggle { opacity: 0.7; }
-.action-button.dr-btn { height: 32px; padding: 0 12px; white-space: nowrap; }
+.action-button.dr-btn { height: var(--action-bar-h); padding: 0 12px; white-space: nowrap; }
 .action-button.add { color: var(--muted-fg); border-style: dashed; }
 .action-button-remove.dr-btn--icon { width: 24px; height: 24px; padding: 0; color: var(--danger); }
 .action-button-remove.confirm.dr-btn { height: 28px; padding: 0 8px; color: var(--danger); border-color: var(--danger); font-size: 12px; }
