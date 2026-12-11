@@ -1412,3 +1412,20 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .logs-logger:hover { text-decoration: underline; }
 .logs-group-chip { flex: none; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 8px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: none; font: 11.5px var(--mono); cursor: pointer; }
 .logs-fold-all { flex: none; font-size: 11px; }
+
+/* the Logs panel on a phone (Jeff 12-11): no sideways scroll, the level a thin colored edge, the logger a short pill in its color, the event and detail from the left */
+.logs-panel--phone .dr-slog__body { overflow-x: hidden; }
+.logs-panel--phone .logs-rec { width: auto; border-left: 2px solid var(--muted-fg); padding-left: 4px; }
+.logs-panel--phone .dr-slog__rec--info { border-left-color: var(--info, var(--primary)); }
+.logs-panel--phone .dr-slog__rec--warning { border-left-color: var(--warn); }
+.logs-panel--phone .dr-slog__rec--error,
+.logs-panel--phone .dr-slog__rec--critical { border-left-color: var(--close-red, var(--danger)); }
+.logs-panel--phone .logs-line { width: auto; min-width: 0; gap: 6px; padding: 2px 0; }
+.logs-panel--phone .logs-line .dr-slog__logger.logs-pill { width: auto; padding: 0 6px; border-radius: var(--radius-pill); color: var(--bg); font-weight: 600; text-align: left; }
+.logs-panel--phone .logs-event { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logs-panel--phone .logs-rec.open .logs-line { flex-wrap: wrap; }
+.logs-panel--phone .logs-rec.open .logs-event { flex-basis: 100%; white-space: pre-wrap; word-break: break-word; }
+.logs-panel--phone .dr-slog__field,
+.logs-panel--phone .dr-slog__tb { margin-left: 0; }
+.logs-panel--phone .dr-slog__field pre { white-space: pre-wrap; word-break: break-word; }
+.logs-panel--phone .logs-pop { margin-left: 0; max-width: 100%; }

@@ -4,7 +4,7 @@
 // shows on top (a click picks it there too, so it can be changed while it hides every line), and a set group shows on
 // top until cleared. With no line shown, the panel says why: no gateway, an empty log, or which filters hide them all. Each logger has its own color (from its name's hash). Each record is one line until
 // clicked (its fields and traceback unfold under it), so a long log scrolls quickly; a long line runs on and the panel
-// scrolls sideways, with the loggers right-aligned in one column. While it shows, every record
+// scrolls sideways, with the loggers right-aligned in one column (on a phone it wraps instead: no time, the level as a colored edge, the logger a short pill). While it shows, every record
 // counts as seen, so the bar's Logs chip (ui/BarChips.tsx) goes away.
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Card, LOG_LEVELS, SearchInput, Segmented, splitRecord, TextInput, Traceback } from "dimos-react"
@@ -14,6 +14,7 @@ import { activeFilters, emptyNote, filterRecords, type LogFilter, logFeed, type 
 import { readLocal, writeLocal } from "../core/videoQuality.ts"
 import { useWorkspaceApi } from "./Workspace.tsx"
 import { useDismiss } from "./Panel.tsx"
+import { useMobile } from "./useMobile.ts"
 
 /** at most this many of the matching records are drawn (the newest) */
 const SHOWN_MAX = 500
@@ -24,6 +25,14 @@ const BOTTOM_SLACK = 24
 
 /** the logger as its column shows it: the last two parts of its name, whole while the line is unfolded */
 const loggerLabel = (logger: string, open: boolean) => open ? logger : logger.split("/").slice(-2).join("/")
+
+/** on a phone a group shows at most this many characters of its base name (Jeff 12-11) */
+const PHONE_GROUP_CHARS = 20
+/** a logger's last "/" part (no ".py"), cut to the phone's length */
+const baseName = (logger: string) => {
+    const base = (logger.split("/").pop() || logger).replace(/\.py$/, "")
+    return base.length > PHONE_GROUP_CHARS ? `${base.slice(0, PHONE_GROUP_CHARS - 1)}…` : base
+}
 
 const shortTime = (timestamp: string) => /T?(\d\d:\d\d:\d\d)/.exec(timestamp)?.[1] ?? timestamp
 const fieldText = (value: unknown) => (typeof value === "string" ? value : JSON.stringify(value))
@@ -51,8 +60,8 @@ function useDarkTheme(): boolean {
 
 const loggerColor = (name: string, dark: boolean) => `hsl(${hashHue(name)} 60% ${dark ? 66 : 36}%)`
 
-/** One record: a line (time, level, logger, event, what unfolds), and unfolded, its fields and its traceback. */
-function Record({ record, open, dark, onToggle, onLevel, onGroup, picker }: { record: LoggedRecord; open: boolean; dark: boolean; onToggle: () => void; onLevel: () => void; onGroup: () => void; picker: ReactNode }) {
+/** One record: a line (time, level, logger, event, what unfolds), and unfolded, its fields and its traceback; on a phone no time or level tag (its level is the record's colored edge) and the logger a short pill. */
+function Record({ record, open, dark, phone, onToggle, onLevel, onGroup, picker }: { record: LoggedRecord; open: boolean; dark: boolean; phone: boolean; onToggle: () => void; onLevel: () => void; onGroup: () => void; picker: ReactNode }) {
     const { traceback, where, fields } = splitRecord(record)
     const level = record.level.toLowerCase()
     const more = [traceback && "traceback", fields.length && `${fields.length} field${fields.length === 1 ? "" : "s"}`].filter(Boolean).join(", ")
@@ -69,8 +78,8 @@ function Record({ record, open, dark, onToggle, onLevel, onGroup, picker }: { re
                 aria-expanded={open}
             >
                 <span className="logs-fold" aria-hidden>{more ? (open ? "▾" : "▸") : ""}</span>
-                <span className="dr-slog__ts">{shortTime(record.timestamp)}</span>
-                <span
+                {!phone && <span className="dr-slog__ts">{shortTime(record.timestamp)}</span>}
+                {!phone && <span
                     className="dr-slog__lv logs-lv"
                     role="button"
                     title="Pick the detail: this level and up, or another"
@@ -81,12 +90,12 @@ function Record({ record, open, dark, onToggle, onLevel, onGroup, picker }: { re
                     }}
                 >
                     {record.level}
-                </span>
+                </span>}
                 {record.logger && (
                     <span
-                        className="dr-slog__logger logs-logger"
+                        className={`dr-slog__logger logs-logger ${phone ? "logs-pill" : ""}`}
                         role="button"
-                        style={{ color: loggerColor(record.logger, dark) }}
+                        style={phone ? { background: loggerColor(record.logger, dark) } : { color: loggerColor(record.logger, dark) }}
                         title={`${record.logger}: pick the group`}
                         data-testid="logs-logger"
                         onClick={(event) => {
@@ -94,7 +103,7 @@ function Record({ record, open, dark, onToggle, onLevel, onGroup, picker }: { re
                             onGroup()
                         }}
                     >
-                        {loggerLabel(record.logger, open)}
+                        {phone ? baseName(record.logger) : loggerLabel(record.logger, open)}
                     </span>
                 )}
                 <span className="logs-event">{record.event}</span>
@@ -159,6 +168,7 @@ export function LogsPanel() {
     // the line whose level or logger was clicked: its picker shows under it (no line: the detail chip on top was)
     const [picking, setPicking] = useState<{ record: LoggedRecord | null; kind: "level" | "group" } | null>(null)
     const dark = useDarkTheme()
+    const phone = useMobile()
     const pick = (record: LoggedRecord | null, kind: "level" | "group") => setPicking(picking?.record === record && picking.kind === kind ? null : { record, kind })
     const body = useRef<HTMLDivElement>(null)
     const change = (patch: Partial<LogFilter>) => {
@@ -198,7 +208,7 @@ export function LogsPanel() {
     const note = emptyNote(feed, filter, matching.length)
     const filtered = !matching.length && feed.records.length > 0 && activeFilters(filter).length > 0
     return (
-        <div className="dr-slog logs-panel" data-testid="logs-panel">
+        <div className={`dr-slog logs-panel ${phone ? "logs-panel--phone" : ""}`} data-testid="logs-panel">
             <div className="dr-slog__tools logs-tools">
                 <button type="button" className="logs-group-chip logs-lv" title="The detail: the lowest level shown. Click to pick another" data-testid="logs-detail-chip" onClick={() => pick(null, "level")}>
                     {filter.level}+
@@ -239,6 +249,7 @@ export function LogsPanel() {
                         record={record}
                         open={open.has(record)}
                         dark={dark}
+                        phone={phone}
                         onToggle={() => toggle(record)}
                         onLevel={() => pick(record, "level")}
                         onGroup={() => pick(record, "group")}
