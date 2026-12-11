@@ -673,7 +673,7 @@ h3.dr-h3.first { margin-top: 4px; }
     /* joint control on: the joint tabs open as a sheet over the right stick from their tab (top middle of the view), so the
        view stays clear; while it's open the turn stick and the jog over STOP give way to it */
     .mobile .joint-sheet-tab { display: inline-flex; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; align-items: center; gap: 5px;
-        background: color-mix(in srgb, var(--card) 88%, transparent); }
+        background: var(--card); }
     .mobile .joint-sheet-tab[aria-pressed="true"] { color: var(--primary); border-color: var(--primary); }
     .mobile .joint-side:not(.open) { display: none; }
     .mobile .joint-side.open { top: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); right: 8px; width: calc((100% - var(--phone-center)) / 2 - 16px); z-index: 8;
@@ -1368,6 +1368,9 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .boot-shell { position: fixed; inset: 0; background: var(--bg); }
 .boot-shell-stage { position: absolute; inset: 0 0 var(--lv-bar-h) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-dim, var(--text)); }
 .boot-shell-hint { font-size: 12px; opacity: 0.7; }
+.boot-phone .boot-slot { display: block; box-sizing: border-box; border: 1px solid var(--border); border-radius: var(--radius, 8px); background: var(--card); opacity: 0.6; }
+.boot-phone .boot-slot-record { width: 60px; height: 30px; flex: none; border-color: var(--lv-stop, var(--border)); }
+.boot-phone .boot-placeholder { visibility: hidden; }
 
 /* the Logs panel (ui/LogsPanel.tsx): the log fills the body, its tools and group row above it */
 .panel-content.logs-body { display: flex; min-height: 0; padding: 6px 8px 8px; }

@@ -1,7 +1,7 @@
 // The robot namespace (core/namespace.ts): keys into it and back, the topics a page sees, the namespaces found, frames
 // stripped on the way in and given back on the way out, and the client that maps every key.
 import { assertEquals } from "jsr:@std/assert@1"
-import { cleanDomain, cleanNamespace, domainChange, domainOf, hasPlainStreams, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
+import { cleanDomain, cleanNamespace, domainChange, domainOf, hasPlainStreams, startingDomain, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
 import { parseKey, type Topic } from "../src/core/transport.ts"
 
 const topic = (key: string) => parseKey(key) as Topic
@@ -161,6 +161,14 @@ Deno.test("run domain: the running run's own when it's there, none for a plain r
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], null, "20261120-090000-a"), "20261120-090000-a")
     assertEquals(pickDomain([], null, "gone"), "")
     assertEquals(pickDomain(["20261120-090000-a"], null, "20261120-090000-a", true), "")
+})
+
+Deno.test("run domain: the page starts under its last one only while that run is the one running (or none is known)", () => {
+    assertEquals(startingDomain("run1", "run1"), "run1")
+    assertEquals(startingDomain("run1", null), "run1")
+    // another run is running: the old run's domain would only find nothing and reload, so the page starts under none
+    assertEquals(startingDomain("run1", "run2"), "")
+    assertEquals(startingDomain("", "run2"), "")
 })
 
 Deno.test("run domain: a change reloads, except leaving one the page just came up in before its run has had time to show", () => {

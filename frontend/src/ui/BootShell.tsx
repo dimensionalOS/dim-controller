@@ -6,6 +6,7 @@ import { useStore } from "../core/store.ts"
 import { maxLatencyOf } from "../core/linkWatch.ts"
 import { disengagedBanner, disengagedText, linkChip } from "./barStatus.ts"
 import { useKeyboard } from "./useKeyboard.ts"
+import { useMobile } from "./useMobile.ts"
 
 const NO_PANELS = { toggleRail: () => {}, toggleFocus: () => {} }
 
@@ -15,6 +16,36 @@ export function BootShell({ core }: { core: DriveCore }) {
     const { halt } = useStore(core.drive.state)
     const link = linkChip(connection, core.connection.latencyMs(), null, maxLatencyOf(useStore(core.settings).maxLatencyMs))
     const stop = () => core.drive.stop()
+    const mobile = useMobile()
+    if (mobile) {
+        // a phone: the page's own frame, its pieces where the page puts them (the same classes), so when the page arrives
+        // nothing moves: the top bar's buttons as empty slots and the link chip, the stick rings, STOP and FAST
+        return (
+            <div className="app mobile boot-phone" data-testid="boot-shell">
+                <div className="phone-corners">
+                    <span className="dr-btn--icon corner-button boot-slot" />
+                    <div className="corner-chips">
+                        <span className={`bar-chip tone-${link.tone} bar-link`} title={link.detail} data-testid="bar-link">
+                            <span className="bar-dot" />
+                            <span className="bar-value bar-link-value">{link.numbers ? `${link.numbers.rate} Mbps · ${link.numbers.ms} ms` : link.text}</span>
+                        </span>
+                    </div>
+                    <span className="boot-slot boot-slot-record" />
+                    <span className="dr-btn--icon corner-button boot-slot" />
+                    <span className="dr-btn--icon corner-button boot-slot" />
+                </div>
+                <div className="drive-hud mobile">
+                    <div className="stick-zone left"><div className="dr-thumbstick-base" /></div>
+                    <div className="hud-center">
+                        <span className="hud-note boot-placeholder">+0.00 / +0.00 m/s · +0.00 rad/s</span>
+                        <Button className="stop-button" data-testid="stop-button" title="Stop now" onPointerDown={stop} onClick={stop}>STOP</Button>
+                        <Button className="boost-button" disabled>FAST</Button>
+                    </div>
+                    <div className="stick-zone right"><div className="dr-thumbstick-base" /></div>
+                </div>
+            </div>
+        )
+    }
     return (
         <div className="boot-shell" data-testid="boot-shell">
             <div className="boot-shell-stage">

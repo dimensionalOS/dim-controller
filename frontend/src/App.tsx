@@ -4,7 +4,7 @@
 // Every panel has the same frame and the same header actions (ui/Panel.tsx); everything is also in the `/` palette, and `?` lists the keys. On a
 // phone one panel shows at a time and driving is two thumb sticks.
 import { watchLayoutDrops } from "./core/layoutFiles.ts"
-import { type PointerEvent, useEffect, useRef, useState } from "react"
+import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ViewerApp } from "./core/app.ts"
 import type { DriveCore } from "./core/driveCore.ts"
 import { Store, useStore } from "./core/store.ts"
@@ -49,7 +49,9 @@ export function App({ core }: { core?: DriveCore }) {
     const mobile = useMobile()
     useLockedViewport(mobile)
 
-    useEffect(() => {
+    // before the first paint: the page's first frame already has its bar, sticks and panels (an effect would paint a
+    // frame without them first, then everything appearing)
+    useLayoutEffect(() => {
         const created = new ViewerApp(host.current!, core)
         window.__lv = created
         setApp(created)

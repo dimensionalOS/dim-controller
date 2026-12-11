@@ -2,7 +2,7 @@
 // this window, and the one set of panel actions the headers, the palette and the keyboard share. <WorkspaceSurface>
 // draws what isn't a panel: the splitters, the rails' edges, the landing preview while a header is dragged, the empty
 // main view's hint.
-import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { persistentStore, Store, useStore } from "../core/store.ts"
 import { type PanelAction } from "./commands.ts"
 import { PHONE_LANDSCAPE } from "./useMobile.ts"
@@ -211,39 +211,53 @@ export function useWorkspace(ids: string[], mobile: boolean): WorkspaceApi {
 /** The window as the workspace sees it: above the bar along the bottom (a phone: above the thumb sticks). */
 function useFrame(mobile: boolean): Frame {
     const [, setTick] = useState(0)
-    useEffect(() => {
+    // the bars whose size the frame follows: each observed once it's on the page
+    const bars = useRef<{ observer: ResizeObserver; watched: Set<Element> } | null>(null)
+    // (a layout effect, so it's there for the measuring one below on the first render too)
+    useLayoutEffect(() => {
         const again = () => setTick((tick) => tick + 1)
         addEventListener("resize", again)
         // theme.js sets --dim-inset-* on <html> when Desktop's dock moves
         const insets = new MutationObserver(again)
         insets.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] })
-        const bars = new ResizeObserver(again)
-        const watched = new Set<Element>()
-        const watch = () => {
-            for (const element of document.querySelectorAll(".app, .main-bar, .drive-hud.mobile, .phone-corners")) {
-                if (!watched.has(element)) {
-                    watched.add(element)
-                    bars.observe(element)
-                }
-            }
-        }
-        watch()
-        const timer = setInterval(watch, 500)
+        bars.current = { observer: new ResizeObserver(again), watched: new Set() }
         return () => {
             removeEventListener("resize", again)
             insets.disconnect()
-            bars.disconnect()
-            clearInterval(timer)
+            bars.current?.observer.disconnect()
+            bars.current = null
         }
     }, [])
+    // desktop: above the action dock; a phone: above the thumb sticks, so the main view is never under a thumb, except
+    // on its side, where the sticks lie over a full-screen main view (a game pad's look)
+    const frame = measureFrame(mobile)
+    // the bars and sticks render in the same pass as the panels, so they may only now be on the page: after each render
+    // they're observed, measured again, and if the frame moved it's laid out again before the browser paints
+    const measured = JSON.stringify(frame)
+    useLayoutEffect(() => {
+        if (bars.current) {
+            for (const element of document.querySelectorAll(".app, .main-bar, .drive-hud.mobile, .phone-corners")) {
+                if (!bars.current.watched.has(element)) {
+                    bars.current.watched.add(element)
+                    bars.current.observer.observe(element)
+                }
+            }
+        }
+        if (JSON.stringify(measureFrame(mobile)) !== measured) {
+            setTick((tick) => tick + 1)
+        }
+    })
+    return frame
+}
+
+/** the window as the workspace sees it, read from the page now */
+function measureFrame(mobile: boolean): Frame {
     const root = getComputedStyle(document.documentElement)
     const px = (name: string, fallback: number) => {
         const value = parseFloat(root.getPropertyValue(name))
         return Number.isFinite(value) ? value : fallback
     }
     const height = innerHeight
-    // desktop: above the action dock; a phone: above the thumb sticks, so the main view is never under a thumb, except
-    // on its side, where the sticks lie over a full-screen main view (a game pad's look)
     const underSticks = mobile && matchMedia(PHONE_LANDSCAPE).matches
     const dock = mobile && !underSticks ? document.querySelector(".drive-hud.mobile")?.getBoundingClientRect().top : undefined
     return {

@@ -69,9 +69,28 @@ export const activeDomain = () => domain
 /** dimos's zenoh_domain: letters, digits, `_`, `.`, `-`; "" = none */
 export const cleanDomain = (name: unknown) => typeof name === "string" && /^[A-Za-z0-9_.-]+$/.test(name) ? name : ""
 
-/** Takes the run domain the page last ran under (call once, before connecting). */
-export function startDomain() {
-    domain = cleanDomain(readLocal<string>(DOMAIN_KEY, ""))
+/**
+ * Takes the run domain the page starts under (call once, before connecting): the one it last ran under, unless a run is
+ * running and it's another one's. Then none: discovery never keeps a domain that isn't the running run's (pickDomain),
+ * so starting under it would only find nothing and reload; a plain run's streams are at dimos/ from the start, and a
+ * hosted run's page moves into its domain once discovery sees it.
+ */
+export function startDomain(runningRunId: string | null = null) {
+    domain = startingDomain(cleanDomain(readLocal<string>(DOMAIN_KEY, "")), runningRunId)
+}
+
+/** the last domain, kept only while no run is known or it's the running run's own */
+export const startingDomain = (last: string, runningRunId: string | null) => !runningRunId || last === runningRunId ? last : ""
+
+/** the running run's id from Desktop's dimos gateway (/active), null when none runs or there's no Desktop to ask */
+export async function runningRunId(url: URL): Promise<string | null> {
+    try {
+        const response = await fetch(url)
+        const active = response.ok ? await response.json() : null
+        return active?.running && typeof active.runId === "string" && active.runId ? active.runId : null
+    } catch {
+        return null
+    }
 }
 
 /** for tests */
