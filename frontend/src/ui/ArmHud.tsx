@@ -4,13 +4,9 @@ import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import type { EeAxis } from "../profile/types.ts"
 import { Button, Card } from "dimos-react"
-import { useRef } from "react"
-import { useHudStack } from "./DriveHud.tsx"
 
 export function ArmHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     const state = useStore(app.arm.state)
-    const center = useRef<HTMLDivElement>(null)
-    useHudStack(center, mobile)
     const keys = app.profile.arm?.keys ?? {}
     const keyFor = (axis: EeAxis, sign: number) => Object.entries(keys).find(([, action]) => "ee" in action && action.ee === axis && Math.sign(action.value) === sign)?.[0].replace(/^Key/, "")
     const cell = (axis: EeAxis, sign: number) => {
@@ -23,7 +19,7 @@ export function ArmHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     if (mobile) {
         return (
             <div className="drive-hud mobile arm-hud">
-                <div className="hud-center" ref={center}>
+                <div className="hud-center">
                     <Button variant="danger" size="lg" className="stop-button" onClick={() => app.arm.stop()}>STOP</Button>
                 </div>
             </div>

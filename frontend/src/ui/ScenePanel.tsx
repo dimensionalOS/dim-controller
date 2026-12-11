@@ -12,7 +12,7 @@ import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
 import type { LayerEntry } from "../core/layers/manager.ts"
 import { allLayerTypes } from "../core/layers/registry.ts"
-import { type Store, useStore } from "../core/store.ts"
+import { Store, useStore } from "../core/store.ts"
 import { CLOUD_PRESETS, cloudQualities, cloudQualityOf, type CloudQuality, type CloudRate, cloudRates, formatBytes, formatCount, setCloudQuality } from "../core/cloudQuality.ts"
 import { GRADIENTS, ViewCube } from "dimos-react/three"
 import { COLOR_MODES, type PointLook } from "../core/render/rendering.ts"
@@ -152,6 +152,9 @@ function JointControlButton({ app }: { app: ViewerApp }) {
     )
 }
 
+/** a landscape phone: the joint tabs are a sheet over the right stick, shown only while its tab is pressed (styles.css) */
+const jointSheet = new Store({ open: false })
+
 /** Joint control turned on: Plan / Execute across the top of the view, and at its side the Joint control tab (planning groups,
  * saved poses, the target, each joint; a jogged joint) and its Settings tab (the scene, status, planning). */
 function JointControlArea({ app }: { app: ViewerApp }) {
@@ -159,6 +162,7 @@ function JointControlArea({ app }: { app: ViewerApp }) {
     const manipulation = useStore(app.manipulation.state)
     const robot = useStore(app.robot)
     const available = useJointControlAvailable(app)
+    const sheet = useStore(jointSheet)
     if (!enabled || !available) {
         return null
     }
@@ -166,7 +170,10 @@ function JointControlArea({ app }: { app: ViewerApp }) {
     return (
         <>
             {planner && <div className="joint-top" data-testid="joint-top"><ManipActions app={app} testid="scene-manip" /></div>}
-            <aside className="joint-side panel-body" data-testid="joint-side">
+            <Button size="sm" className="joint-sheet-tab" pressed={sheet.open} data-testid="joint-sheet-tab" title={sheet.open ? "Hide the joint tabs" : "Show the joint tabs"} onClick={() => jointSheet.set({ open: !sheet.open })}>
+                <Icon name="arm" size={14} /><span>Joint control</span>
+            </Button>
+            <aside className={`joint-side panel-body ${sheet.open ? "open" : ""}`} data-testid="joint-side">
                 <Tabs size="sm" label="Joint control" items={[["joints", "Joint control"], ["settings", "Settings"]]} value={tab} onChange={(next) => jointControlState.update({ tab: next as "joints" | "settings" })} />
                 {tab === "joints"
                     ? (
