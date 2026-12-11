@@ -27,3 +27,22 @@ Deno.test("each module gets its own hue, far from the others", () => {
     const apart = Math.abs(hues.get("m20connection")! - hues.get("mlsplannernative")!)
     assertEquals(Math.min(apart, 360 - apart) > 90, true)
 })
+
+Deno.test("only RPCs whose labels collide are prefixed, by namespace, else by module id", () => {
+    const labels = zeroArgRpcs([
+        { id: "front_lidar:airy", namespace: "front_lidar", rpcs: [{ name: "reboot", params: [] }] },
+        { id: "rear_lidar:airy", namespace: "rear_lidar", rpcs: [{ name: "reboot", params: [] }] },
+        { id: "a", rpcs: [{ name: "stop", params: [] }] },
+        { id: "b", rpcs: [{ name: "stop", params: [] }] },
+        { id: "planner", rpcs: [{ name: "stop_navigation", params: [] }] },
+    ]).map((button) => button.label)
+    assertEquals(labels, ["Front Lidar: Reboot", "Rear Lidar: Reboot", "A: Stop", "B: Stop", "Stop Navigation"])
+})
+
+Deno.test("modules sharing a namespace fall back to their ids", () => {
+    const labels = zeroArgRpcs([
+        { id: "ns:x", namespace: "ns", rpcs: [{ name: "reset", params: [] }] },
+        { id: "ns:y", namespace: "ns", rpcs: [{ name: "reset", params: [] }] },
+    ]).map((button) => button.label)
+    assertEquals(labels, ["ns:x: Reset", "ns:y: Reset"])
+})

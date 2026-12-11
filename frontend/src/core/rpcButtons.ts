@@ -14,7 +14,7 @@ export interface RpcButton {
     doc: string
 }
 
-type LiveModule = { id: string; rpcs?: { name: string; doc?: string; params?: unknown[] | null; return_type?: string | null }[] }
+type LiveModule = { id: string; namespace?: string | null; rpcs?: { name: string; doc?: string; params?: unknown[] | null; return_type?: string | null }[] }
 
 /** what it returns, as the order the bar lists it in: nothing, then a bool, then anything else (or not annotated) */
 const returnRank = (returnType: string | null | undefined) => returnType === "None" ? 0 : returnType === "bool" ? 1 : 2
@@ -35,7 +35,7 @@ export const rpcLabel = (name: string) => name.split("_").filter(Boolean).map((w
 /** Every RPC the scan saw take no parameters (params null = not scanned: its arguments are unknown, so no button), those
  * returning nothing first, then a bool, then the rest. */
 export function zeroArgRpcs(modules: LiveModule[]): RpcButton[] {
-    return modules
+    const buttons = modules
         .flatMap((module) =>
             (module.rpcs ?? [])
                 .filter((rpc) => Array.isArray(rpc.params) && rpc.params.length === 0)
@@ -43,6 +43,13 @@ export function zeroArgRpcs(modules: LiveModule[]): RpcButton[] {
         )
         .sort((a, b) => a.rank - b.rank)
         .map(({ button }) => button)
+    const namespaces = new Map(modules.map((module) => [module.id, module.namespace || module.id]))
+    const clashes = (list: RpcButton[]) => list.map((button) => list.filter((other) => other.label === button.label).length > 1)
+    // only labels that collide (the front and rear Airy's "Reboot") take their module's namespace, then its full id
+    const clashing = clashes(buttons)
+    const named = buttons.map((button, i) => clashing[i] ? { ...button, label: `${rpcLabel(namespaces.get(button.module)!)}: ${button.label}` } : button)
+    const stillClashing = clashes(named)
+    return named.map((button, i) => clashing[i] && stillClashing[i] ? { ...button, label: `${button.module}: ${buttons[i].label}` } : button)
 }
 
 async function load() {
