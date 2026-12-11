@@ -81,7 +81,7 @@ export class DriveCore {
         this.drive.state.subscribe(leasePublish)
         joySettings.subscribe(leasePublish)
         this.arm = new ArmControl(this.connection, this.drive, profileFor("arm").arm!)
-        feedBattery(this.connection, () => this.profile.name)
+        feedBattery(this.connection)
         feedNavStatus(this.connection)
         this.connection.status.subscribe(() => this.#updateDriveCandidates())
         this.connection.followRun(() => this.runs.state.get())

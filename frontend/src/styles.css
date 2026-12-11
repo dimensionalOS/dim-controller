@@ -62,13 +62,12 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 .bar-chip.tone-bad .bar-dot { background: var(--lv-stop); animation: blink 1s infinite; }
 /* the battery chip (ui/BarChips.tsx): green over 50 %, yellow from 20 %, red below; grey when stale */
 .bar-battery { --battery: var(--ok); }
-.bar-battery.battery-warn { --battery: var(--warn); border-color: var(--warn-line); }
-.bar-battery.battery-bad { --battery: var(--lv-stop); border-color: var(--lv-stop); color: var(--lv-stop); }
 .bar-battery.battery-stale { --battery: var(--muted-fg); color: var(--muted-fg); opacity: 0.7; }
 .bar-battery .battery-icon { color: var(--battery); flex: none; }
 .bar-battery .battery-fill { fill: var(--battery); }
 .bar-battery .battery-bolt { fill: var(--fg); stroke: var(--card); stroke-width: 0.8; }
 .bar-battery .bar-value { font-variant-numeric: tabular-nums; }
+.bar-battery .battery-name { color: var(--muted-fg); white-space: nowrap; }
 .bar-button { cursor: pointer; }
 .bar-button:hover { background: var(--hover); }
 .dock-help.dr-btn--icon { width: 32px; height: 32px; padding: 0; flex: none; }

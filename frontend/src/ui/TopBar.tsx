@@ -8,7 +8,7 @@ import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import { Button, Kbd } from "dimos-react"
 import { Icon } from "./icons.tsx"
-import { BatteryChip, GamepadChip, LinkChip, StatusChips } from "./BarChips.tsx"
+import { BatteryChips, GamepadChip, LinkChip, StatusChips } from "./BarChips.tsx"
 import { RecordControl } from "./RecordControl.tsx"
 import { GoToNamed } from "./GoToNamed.tsx"
 import { DisengagedBanner } from "./DriveHud.tsx"
@@ -35,7 +35,7 @@ export function TopBar({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             <div className="main-bar-side right">
                 <StatusChips app={app} api={api} battery={false} gamepad={false} />
                 <RecordControl app={app} />
-                <BatteryChip />
+                <BatteryChips />
                 <SettingsButton app={app} api={api} />
             </div>
             {halt && !arm && <DisengagedBanner app={app} halt={halt} />}

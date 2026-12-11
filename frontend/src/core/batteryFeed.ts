@@ -1,16 +1,12 @@
-// Every sensor_msgs.BatteryState topic on the bridge: the bar's battery chip (ui/BarChips.tsx, styled after the Go2
-// app's: an outline filled to the charge, green / yellow / red, a bolt while charging, greyed when stale) and, on a dip
-// to 20 % (re-armed above 25 %), a Desktop notification with the "battery" sound (outside Desktop notify() does nothing).
-// A reading of exactly 0 % is a missing pack (an M20 with one of its two packs out), not an empty one: it never alerts
-// and the chip shows the lowest pack that is there.
+// Every sensor_msgs.BatteryState topic on the bridge: a battery chip per stream, by its name (ui/BarChips.tsx, styled
+// after the Go2 app's: an outline filled to the charge, a bolt while charging, greyed when stale). A neutral readout:
+// low battery (its color and its notification) is Desktop's own, ui.battery_low_percent.
+// A reading of exactly 0 % is a missing pack (an M20 with one of its two packs out), not an empty one: a grey dash.
 // Streamed at low priority, latest-only: a battery reading is never worth bandwidth the drive or the views need.
 import { decode, type LcmValue } from "./lcm/lcm.ts"
 import { type Connection, Priority } from "./transport.ts"
 import { PRIORITY_TIERS } from "./bandwidth.ts"
 import { Store } from "./store.ts"
-import { lowLevelAlert, notify, type Notification } from "dimos-react/dim-app/notify.js"
-
-export const LOW_BATTERY_PERCENT = 20
 
 /** A BatteryState's charge in percent (ROS says 0..1; some publishers send 0..100), or null when it has none. */
 export function batteryPercent(state: LcmValue): number | null {
@@ -85,68 +81,57 @@ export function batteryReading(topic: string, state: LcmValue, receivedAt: numbe
     }
 }
 
-export type BatteryTone = "ok" | "warn" | "bad" | "stale"
+/** fresh, or greyed: no reading for a while, or a missing pack (no colors by charge: Desktop owns low battery) */
+export type BatteryTone = "ok" | "stale"
 
-/** The chip for the readings (the lowest charge of the packs that are there), or null without any. */
-export function batteryChip(readings: BatteryReading[], now: number): { percent: number | null; tone: BatteryTone; text: string; charging: boolean; detail: string } | null {
-    if (!readings.length) {
-        return null
+export type BatteryChipView = { topic: string; label: string; percent: number | null; tone: BatteryTone; text: string; charging: boolean; detail: string }
+
+/** A battery's name as its chip shows it: its topic (its namespace), without the leading slash. */
+export const batteryLabel = (topic: string) => topic.replace(/^\//, "")
+
+/** The batteries to show, by name: with several, only the named ones (the overall `battery` is left out), as Desktop's Home does. */
+export function shownBatteries(readings: BatteryReading[]): BatteryReading[] {
+    const named = readings.filter((reading) => batteryLabel(reading.topic) !== "battery")
+    return [...(readings.length > 1 && named.length ? named : readings)].sort((a, b) => batteryLabel(a.topic).localeCompare(batteryLabel(b.topic)))
+}
+
+/** One battery's chip: its charge, a grey dash for a missing pack, volts when it sends no charge. */
+export function batteryChipOf(reading: BatteryReading, now: number): BatteryChipView {
+    const parts = [
+        reading.percent === null ? "charge unknown" : isMissingPack(reading.percent) ? "missing (reads 0%)" : `${Math.round(reading.percent)}%${reading.estimated ? " (from cell voltages)" : ""}`,
+        reading.charging ? "charging" : reading.full ? "full" : null,
+        reading.voltage === null ? null : `${reading.voltage.toFixed(1)} V`,
+        reading.current === null ? null : `${reading.current.toFixed(2)} A`,
+        reading.temperature === null ? null : `${reading.temperature.toFixed(0)} °C`,
+        reading.cells.length ? `${reading.cells.length} cells ${Math.min(...reading.cells).toFixed(2)}–${Math.max(...reading.cells).toFixed(2)} V` : null,
+    ].filter(Boolean)
+    const stale = now - reading.receivedAt > BATTERY_STALE_MS
+    const age = stale ? ` · no reading for ${Math.round((now - reading.receivedAt) / 1000)} s` : ""
+    const label = batteryLabel(reading.topic)
+    const detail = `${label}: ${parts.join(" · ")}${age}`
+    // a missing pack: a grey dash, never 0 %
+    if (isMissingPack(reading.percent)) {
+        return { topic: reading.topic, label, percent: null, tone: "stale", text: "—", charging: false, detail }
     }
-    const describe = (reading: BatteryReading) => {
-        const parts = [
-            reading.percent === null ? "charge unknown" : isMissingPack(reading.percent) ? "missing (reads 0%)" : `${Math.round(reading.percent)}%${reading.estimated ? " (from cell voltages)" : ""}`,
-            reading.charging ? "charging" : reading.full ? "full" : null,
-            reading.voltage === null ? null : `${reading.voltage.toFixed(1)} V`,
-            reading.current === null ? null : `${reading.current.toFixed(2)} A`,
-            reading.temperature === null ? null : `${reading.temperature.toFixed(0)} °C`,
-            reading.cells.length ? `${reading.cells.length} cells ${Math.min(...reading.cells).toFixed(2)}–${Math.max(...reading.cells).toFixed(2)} V` : null,
-        ].filter(Boolean)
-        const age = now - reading.receivedAt > BATTERY_STALE_MS ? ` · no reading for ${Math.round((now - reading.receivedAt) / 1000)} s` : ""
-        return `${reading.topic}: ${parts.join(" · ")}${age}`
-    }
-    const detail = `Battery · ${readings.map(describe).join("\n")}`
-    const present = readings.filter((reading) => !isMissingPack(reading.percent))
-    // every pack missing: a grey dash, never a red 0 %
-    if (!present.length) {
-        return { percent: null, tone: "stale", text: "—", charging: false, detail }
-    }
-    const shown = [...present].sort((a, b) => (a.percent ?? 101) - (b.percent ?? 101))[0]
-    const stale = now - shown.receivedAt > BATTERY_STALE_MS
-    const percent = shown.percent === null ? null : Math.round(shown.percent)
-    const tone: BatteryTone = stale ? "stale" : percent === null ? "ok" : percent > 50 ? "ok" : percent >= LOW_BATTERY_PERCENT ? "warn" : "bad"
+    const percent = reading.percent === null ? null : Math.round(reading.percent)
     return {
+        topic: reading.topic,
+        label,
         percent,
-        tone,
-        text: percent === null ? (shown.voltage === null ? "—" : `${shown.voltage.toFixed(1)} V`) : `${percent}%`,
-        charging: shown.charging && !stale,
+        tone: stale ? "stale" : "ok",
+        text: percent === null ? (reading.voltage === null ? "—" : `${reading.voltage.toFixed(1)} V`) : `${percent}%`,
+        charging: reading.charging && !stale,
         detail,
     }
 }
 
-/** the latest reading of each BatteryState topic (core/batteryFeed.ts feeds it; the bar's chip shows it) */
+/** A chip per battery stream, by name. */
+export const batteryChips = (readings: BatteryReading[], now: number): BatteryChipView[] => shownBatteries(readings).map((reading) => batteryChipOf(reading, now))
+
+/** the latest reading of each BatteryState topic (core/batteryFeed.ts feeds it; the bar's chips show it) */
 export const batteryReadings = new Store<{ readings: BatteryReading[] }>({ readings: [] })
 
-/** One topic's alert: feed it decoded BatteryStates. */
-export function batteryAlert(robot: string, topic: string, send: (notification: Notification) => unknown = notify) {
-    const alert = lowLevelAlert({
-        low: LOW_BATTERY_PERCENT,
-        hysteresis: 5,
-        send,
-        notification: (percent: number) => ({
-            title: "Battery low",
-            body: `${robot} at ${Math.round(percent)}% (${topic})`,
-            kind: "warn",
-            sound: "battery",
-            details: { robot, topic, percent },
-        }),
-    })
-    return (state: LcmValue) => {
-        const percent = batteryPercent(state)
-        return alert(isMissingPack(percent) ? null : percent)
-    }
-}
-
-export function feedBattery(connection: Connection, robotName: () => string) {
+export function feedBattery(connection: Connection) {
     const subscribed = new Set<string>()
     const sync = () => {
         for (const topic of connection.status.get().topics) {
@@ -154,11 +139,9 @@ export function feedBattery(connection: Connection, robotName: () => string) {
                 continue
             }
             subscribed.add(topic.key)
-            const alert = batteryAlert(robotName(), topic.name)
             connection.subscribe(topic.key, { ...BATTERY_SUBSCRIBE }, (message) => {
                 try {
                     const state = decode("sensor_msgs.BatteryState", message.bytes)
-                    alert(state)
                     const reading = batteryReading(topic.name, state, Date.now())
                     batteryReadings.set({ readings: [...batteryReadings.get().readings.filter((other) => other.topic !== topic.name), reading] })
                 } catch {
