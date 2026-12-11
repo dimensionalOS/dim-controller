@@ -68,8 +68,8 @@ const PLOT = {
     id: 1,
     title: "Speed",
     series: [
-        { id: "a", key: KEYS.speed, field: "data", color: "#4fc3f7", label: "speed (m/s)" },
-        { id: "b", key: KEYS.odom, field: "twist.twist.angular.z", color: "#ffb74d", label: "turn (rad/s)", right: true },
+        { id: "a", key: KEYS.speed, field: "data", color: "#4fc3f7", label: "speed (m/s)" }, // theme-ok: theme-test sample data
+        { id: "b", key: KEYS.odom, field: "twist.twist.angular.z", color: "#ffb74d", label: "turn (rad/s)", right: true }, // theme-ok: theme-test sample data
     ],
     historyS: 30,
     legend: true,

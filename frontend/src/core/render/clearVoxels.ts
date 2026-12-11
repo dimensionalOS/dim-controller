@@ -4,7 +4,7 @@
 import * as THREE from "three"
 
 /** map_pages.py's --voxel token, light and dark */
-export const CLEAR_VOXEL_COLOR = { light: "#8fa3b5", dark: "#5f7385" }
+export const CLEAR_VOXEL_COLOR = { light: "#8fa3b5", dark: "#5f7385" } // theme-ok: no theme var has this color in every theme, so a var would change the look
 export const CLEAR_VOXEL_SCALE = 0.96
 export const CLEAR_VOXEL_OPACITY = 0.28
 

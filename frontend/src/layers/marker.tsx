@@ -187,7 +187,7 @@ class MarkerLayer {
                     geometry.setAttribute("color", new THREE.Float32BufferAttribute(perPoint.flatMap((color) => [color.r, color.g, color.b]), 3))
                 }
                 const { color, alpha } = rgba(marker.color)
-                const cloud = new THREE.Points(geometry, new THREE.PointsMaterial({ size: scale.x || 0.05, color: perPoint ? 0xffffff : color, vertexColors: !!perPoint, transparent: alpha < 1, opacity: alpha }))
+                const cloud = new THREE.Points(geometry, new THREE.PointsMaterial({ size: scale.x || 0.05, color: perPoint ? 0xffffff : color, vertexColors: !!perPoint, transparent: alpha < 1, opacity: alpha })) // theme-ok: white so the marker's per-point colors show unchanged
                 const group = new THREE.Group()
                 group.add(cloud)
                 return group

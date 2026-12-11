@@ -73,9 +73,9 @@ export function showCode(canvas: HTMLCanvasElement, gatewayNow: () => number): (
         const cells = modules.length + quiet * 2
         const cell = Math.floor(canvas.width / cells)
         const offset = Math.floor((canvas.width - cell * cells) / 2) + quiet * cell
-        context.fillStyle = "#fff"
+        context.fillStyle = "#fff" // theme-ok: QR code: black on white to scan
         context.fillRect(0, 0, canvas.width, canvas.height)
-        context.fillStyle = "#000"
+        context.fillStyle = "#000" // theme-ok: QR code: black on white to scan
         modules.forEach((row, y) => row.forEach((dark, x) => dark && context.fillRect(offset + x * cell, offset + y * cell, cell, cell)))
         frame = requestAnimationFrame(draw)
     }

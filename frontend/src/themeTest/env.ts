@@ -25,11 +25,11 @@ export const mobile = matchMedia("(max-width: 720px), (pointer: coarse) and (max
 
 // per-viewer conveniences the page keeps in localStorage: a clean, fixed start every load
 try {
-    const skin = localStorage.getItem("portal.theme")
+    const skin = localStorage.getItem("dimos.theme")
     const corners = localStorage.getItem("portal.corners")
     localStorage.clear()
     if (skin) {
-        localStorage.setItem("portal.theme", skin)
+        localStorage.setItem("dimos.theme", skin)
     }
     if (corners) {
         localStorage.setItem("portal.corners", corners)

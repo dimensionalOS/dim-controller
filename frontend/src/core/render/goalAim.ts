@@ -8,7 +8,7 @@ import type { Viewer } from "dimos-react/three"
 const ARROW_METERS = 1
 const HEAD_METERS = 0.3
 const ARROW_PX = 6
-const COLOR = new THREE.Color(0x3e63dd)
+const COLOR = new THREE.Color(0x3e63dd) // theme-ok: no theme var has this color in every theme, so a var would change the look
 
 /** The yaw (radians about +z) from `from` toward where the ray through a screen point meets the level plane z = from.z; null when it misses. */
 export function yawToward(viewer: Viewer, from: THREE.Vector3, clientX: number, clientY: number): number | null {

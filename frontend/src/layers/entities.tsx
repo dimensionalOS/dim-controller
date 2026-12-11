@@ -7,7 +7,7 @@ import { stampMsOf } from "../core/layers/placement.ts"
 import { LabelPool } from "dimos-react/three"
 import type { Topic } from "../core/transport.ts"
 
-const ENTITY_COLORS: Record<string, string> = { person: "#ff6464", object: "#64ff64", location: "#6464ff" }
+const ENTITY_COLORS: Record<string, string> = { person: "#ff6464", object: "#64ff64", location: "#6464ff" } // theme-ok: data color (a palette or a message's look), not style
 
 interface Entity {
     label: string
@@ -20,7 +20,7 @@ function entitiesOf(topic: Topic, bytes: Uint8Array): Entity[] {
     const list = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + length))) as { id: string; label: string; type: string; x: number; y: number; z: number }[]
     return list.map((entity) => ({
         label: `${entity.id}: ${String(entity.label).slice(0, 40)}`,
-        color: ENTITY_COLORS[entity.type] ?? "#c8c8c8",
+        color: ENTITY_COLORS[entity.type] ?? "#c8c8c8", // theme-ok: data color (a palette or a message's look), not style
         position: new THREE.Vector3(entity.x, entity.y, entity.z),
     }))
 }

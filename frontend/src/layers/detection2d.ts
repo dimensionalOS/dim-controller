@@ -29,7 +29,7 @@ registerOverlay({
                 const height = parseFloat(context.font) + 4
                 context.fillStyle = color
                 context.fillRect(left, top - height, width, height)
-                context.fillStyle = "#0b0f14"
+                context.fillStyle = "#0b0f14" // theme-ok: drawn over a camera picture, fixed so it reads on any video
                 context.fillText(text, left + 4, top - 2)
             }
         }

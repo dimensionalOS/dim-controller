@@ -31,14 +31,14 @@ function cameraStream(): MediaStream | null {
     if (!context || !canvas.captureStream) {
         return null
     }
-    const bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"]
+    const bars = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"] // theme-ok: theme-test sample data
     bars.forEach((color, index) => {
         context.fillStyle = color
         context.fillRect((index * 640) / 7, 0, 640 / 7 + 1, 260)
     })
     const ramp = context.createLinearGradient(0, 0, 640, 0)
-    ramp.addColorStop(0, "#000")
-    ramp.addColorStop(1, "#fff")
+    ramp.addColorStop(0, "#000") // theme-ok: theme-test sample data
+    ramp.addColorStop(1, "#fff") // theme-ok: theme-test sample data
     context.fillStyle = ramp
     context.fillRect(0, 260, 640, 100)
     return canvas.captureStream(0)

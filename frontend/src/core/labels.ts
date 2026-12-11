@@ -19,7 +19,7 @@ export interface LocationLabel {
     created: number
 }
 
-const COLOR = "#ffd166"
+const COLOR = "#ffd166" // theme-ok: no theme var has this color in every theme, so a var would change the look
 
 export class LocationLabels {
     /** what's drawn: the module's locations, empty until it sends them */

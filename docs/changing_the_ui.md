@@ -14,7 +14,7 @@ frontend/src/
   ui/workspace.ts    the layout, pure: where each panel sits (main view, left/right rail, floating; one at a time on a phone)
   ui/Workspace.tsx   the layout in React: useWorkspace, panel actions (show, main, collapse, popout, close)
   ui/Panel.tsx       the frame every panel shares: header, cog popover, tools row, body
-  styles.css         all the CSS; colours come from Desktop's theme variables (--bg, --fg, --primary, ...)
+  styles.css         all the CSS; colours come from Desktop's theme variables (--dimos-desktop--primary--bg--page, --dimos-desktop--primary--fg--normal, ...; dimos.yaml theme: 2)
 ```
 
 ## Add a panel

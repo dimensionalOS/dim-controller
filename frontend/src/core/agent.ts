@@ -43,7 +43,7 @@ type Bbox = [number, number, number, number]
 
 // optical (x right, y down, z forward) → body (x forward, y left, z up)
 const OPTICAL_TO_BODY = new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1)
-const DEFAULT_COLOR = "#ffd166"
+const DEFAULT_COLOR = "#ffd166" // theme-ok: no theme var has this color in every theme, so a var would change the look
 const GRID_STEP = 50
 
 function round(value: number, digits = 3): number {
@@ -311,8 +311,8 @@ export class AgentLink {
         canvas.height = height
         const context = canvas.getContext("2d")!
         context.drawImage(camera.element, 0, 0, width, height)
-        context.strokeStyle = "rgba(255,255,255,0.35)"
-        context.fillStyle = "rgba(255,255,255,0.9)"
+        context.strokeStyle = "rgba(255,255,255,0.35)" // theme-ok: drawn on the camera snapshot the agent reads, fixed so it reads on any video
+        context.fillStyle = "rgba(255,255,255,0.9)" // theme-ok: drawn on the camera snapshot the agent reads, fixed so it reads on any video
         context.font = "10px sans-serif"
         context.lineWidth = 1
         for (let x = GRID_STEP; x < width; x += GRID_STEP) {
@@ -375,7 +375,7 @@ export class AgentLink {
             const y = (1 - top.y) / 2 * canvas.height
             const text = [annotation.label || annotation.id, annotation.note].filter(Boolean).join(" · ")
             const width = context.measureText(text).width
-            context.fillStyle = "rgba(0,0,0,0.6)"
+            context.fillStyle = "rgba(0,0,0,0.6)" // theme-ok: drawn on the camera snapshot the agent reads, fixed so it reads on any video
             context.fillRect(x - width / 2 - 4, y - 16, width + 8, 20)
             context.fillStyle = annotation.color || DEFAULT_COLOR
             context.fillText(text, x - width / 2, y)
