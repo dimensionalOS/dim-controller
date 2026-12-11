@@ -117,7 +117,7 @@ export class RobotModel {
         const shapeOf = (geometry: DescriptionGeometry, geometries: Map<string, THREE.BufferGeometry>): THREE.BufferGeometry | null => {
             switch (geometry.type) {
                 case "mesh":
-                    return geometry.mesh ? geometries.get(geometry.mesh) ?? null : null
+                    return geometry.geometry ?? (geometry.mesh ? geometries.get(geometry.mesh) ?? null : null)
                 case "box":
                     return new THREE.BoxGeometry(...(geometry.size ?? [0.1, 0.1, 0.1]))
                 case "sphere":
@@ -129,6 +129,18 @@ export class RobotModel {
                     const cylinder = new THREE.CylinderGeometry(geometry.radius ?? 0.05, geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
                     cylinder.rotateX(Math.PI / 2)
                     return cylinder
+                }
+                case "capsule": {
+                    // a USD capsule: `length` between its caps, along z
+                    const capsule = new THREE.CapsuleGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 8, 24)
+                    capsule.rotateX(Math.PI / 2)
+                    return capsule
+                }
+                case "cone": {
+                    // a USD cone, along z
+                    const cone = new THREE.ConeGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
+                    cone.rotateX(Math.PI / 2)
+                    return cone
                 }
             }
         }
@@ -194,8 +206,8 @@ export class RobotModel {
             }
             this.#pending.splice(index, 1)
             const color = kind === "collision"
-                ? this.#look.collisionColor ?? "#ff8a3d"
-                : this.#look.color ?? (item.color ? new THREE.Color(item.color[0], item.color[1], item.color[2]) : "#d9dde3")
+                ? this.#look.collisionColor ?? "#ff8a3d" // theme-ok: data color (a palette or a message's look), not style
+                : this.#look.color ?? (item.color ? new THREE.Color(item.color[0], item.color[1], item.color[2]) : "#d9dde3") // theme-ok: data color (a palette or a message's look), not style
             const made = this.#material(color, kind === "collision" ? Math.min(opacity, 0.45) : opacity * (item.color?.[3] ?? 1), kind === "visual" ? item : {})
             // a file of many parts colours each by its own material (a USD mesh layer does), with no colour over it
             const own = kind === "visual" && !this.#look.color && !item.color
@@ -371,7 +383,7 @@ export class RobotModel {
             }
             const textured = mesh.userData.textured as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[]
             if (!this.#textures && !mesh.userData.plain) {
-                const plain = this.#material(this.#tint?.color ?? "#9aa0a6", [textured].flat()[0].opacity)
+                const plain = this.#material(this.#tint?.color ?? "#9aa0a6", [textured].flat()[0].opacity) // theme-ok: data color (a palette or a message's look), not style
                 plain.flatShading = true
                 mesh.userData.plain = plain
             }
