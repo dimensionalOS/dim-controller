@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<!-- The theme-test page (src/themeTest/): the real page with fixed sample data, no backend and no network, for
+     screenshots in every skin (?skin=<id>) and section (?section=<name>, docs/theme-inventory.md lists them).
+     Same first-paint block as index.html, plus ?skin= set before the first paint. -->
+<style>
+    html {
+        background: var(--bg, #05070d);
+        color-scheme: dark;
+    }
+</style>
+<script>
+    if (location.pathname.startsWith("/apps/")) {
+        try {
+            const root = document.documentElement
+            const forced = new URLSearchParams(location.search).get("skin")
+            if (forced) {
+                localStorage.setItem("portal.theme", forced)
+            }
+            root.dataset.skin = forced || localStorage.getItem("portal.theme") || "portal"
+            const corners = localStorage.getItem("portal.corners")
+            if (corners === "sharp" || corners === "rounded") {
+                root.dataset.corners = corners
+            }
+        } catch {
+            // storage unavailable: Portal
+        }
+        document.write('<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme>')
+    }
+</script>
+<!-- /dim-app first-paint -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#06090f" />
+<title>Controller theme test · DimOS</title>
+<link rel="icon" href="./icon.svg" />
+<!-- deterministic screenshots: nothing moves, no caret blinks -->
+<style>
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        caret-color: transparent !important;
+    }
+</style>
+</head>
+<body class="science">
+<div id="root"></div>
+<script type="module" src="./src/themeTest/main.tsx"></script>
+</body>
+</html>

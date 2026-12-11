@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import process from "node:process"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
@@ -28,5 +29,10 @@ export default defineConfig({
             [`/apps/${app}/api`]: { target: desktop, changeOrigin: true }, // dimos-yaml-check: ignore (the dev proxy, not a call)
         },
     },
-    build: { target: "es2022", chunkSizeWarningLimit: 1500 },
+    // theme-test.html: the page with fixed sample data, for theme screenshots (src/themeTest/)
+    build: {
+        target: "es2022",
+        chunkSizeWarningLimit: 1500,
+        rollupOptions: { input: { index: fileURLToPath(new URL("./index.html", import.meta.url)), "theme-test": fileURLToPath(new URL("./theme-test.html", import.meta.url)) } },
+    },
 })
