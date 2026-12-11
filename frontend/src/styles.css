@@ -595,6 +595,7 @@ h3.dr-h3.first { margin-top: 4px; }
 .drive-hud.mobile > .hud-speed { position: absolute; top: 4px; z-index: 1; width: calc((100% - var(--hud-center)) / 2); display: flex; justify-content: center; pointer-events: none; }
 .drive-hud.mobile > .hud-speed > .speed-stepper { pointer-events: auto; touch-action: manipulation; background: color-mix(in srgb, var(--card) 80%, transparent); border-radius: var(--radius, 8px); }
 .drive-hud.mobile > .hud-speed.left { left: 0; }
+.drive-hud.mobile.halted > .hud-speed { display: none; }
 .drive-hud.mobile > .hud-speed.right { right: 0; }
 .drive-hud.mobile > .hud-speed .speed-stepper { gap: 0; }
 .drive-hud.mobile > .hud-speed .dr-btn--icon { width: 30px; height: 34px; min-width: 0; padding: 0; }
@@ -660,6 +661,21 @@ h3.dr-h3.first { margin-top: 4px; }
     .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: calc(var(--hud-stack, 0px) + 6px); }
     .mobile .joint-top { top: 8px; left: 50%; max-width: calc(100% - 16px); }
     .mobile .joint-top ~ .joint-side { top: 56px; }
+    /* the speeds stay over the sticks while disengaged (the pill is above STOP) */
+    .drive-hud.mobile.halted > .hud-speed { display: flex; }
+    /* joint control on: the tabs are where a joint is picked and jogged (no second picker over STOP), the column widens
+       for them, and STOP and FAST share a row, so the tabs fit whole above STOP and the pill */
+    .app.mobile:has(.joint-side) { --phone-center: min(40%, 320px); }
+    .app:has(.joint-side) .drive-hud.mobile .joint-hud { display: none; }
+    .app:has(.joint-side) .drive-hud.mobile .hud-center { flex-flow: row wrap; justify-content: center; align-content: flex-end; }
+    .app:has(.joint-side) .drive-hud.mobile .hud-center > * { flex: 1 1 0; }
+    .app:has(.joint-side) .drive-hud.mobile .hud-center > .hud-note { flex: 1 0 100%; justify-content: center; }
+    .app.mobile:has(.joint-side) .drive-hud.mobile .stop-button { flex-grow: 1.6; }
+    .app.mobile:has(.joint-side) .drive-hud.mobile .boost-button { height: 44px; }
+    .app.mobile .joint-side .joint-section { margin: 0; padding: 0; border: 0; }
+    .app.mobile .joint-side .dr-field--inline { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
+    .app.mobile .joint-side .dr-field--inline > .dr-field-label { flex: none; width: 64px; }
+    .app.mobile .joint-side .dr-field--inline > :not(.dr-field-label) { flex: 1 1 auto; min-width: 0; }
 }
 .drive-hud.mobile { position: absolute; z-index: 7; }
 html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll-behavior: none; }

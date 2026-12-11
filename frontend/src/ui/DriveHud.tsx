@@ -85,7 +85,9 @@ export function useHudStack(center: RefObject<HTMLDivElement | null>, mobile: bo
         const pill = () => hud.querySelector(":scope > .drive-halt-pill")
         const measure = () => {
             const bottom = hud.getBoundingClientRect().bottom
-            const reach = (elements: Element[]) => Math.ceil(Math.max(0, ...elements.map((element) => bottom - element.getBoundingClientRect().top)))
+            // what's laid out (a hidden one's box is all zeros)
+            const tops = (elements: Element[]) => elements.map((element) => element.getBoundingClientRect()).filter((box) => box.height > 0).map((box) => bottom - box.top)
+            const reach = (elements: Element[]) => Math.ceil(Math.max(0, ...tops(elements)))
             const stack = reach([...column.children])
             page.style.setProperty("--hud-stack", `${stack}px`)
             page.style.setProperty("--hud-reach", `${Math.max(stack, reach([pill()].filter((element) => element !== null)))}px`)
@@ -133,7 +135,7 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     if (mobile) {
         const moving = state.publishing && [...state.twist.linear, ...state.twist.angular].some((value) => value !== 0)
         return (
-            <div className={`drive-hud mobile ${moving ? "moving" : ""}`} data-testid="drive-hud-mobile">
+            <div className={`drive-hud mobile ${moving ? "moving" : ""} ${state.halt ? "halted" : ""}`} data-testid="drive-hud-mobile">
                 <ThumbStick
                     className="stick-zone left"
                     label={usesStrafe ? "move" : "forward / back"}
@@ -145,15 +147,11 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                         thumbJoy("left", x, y)
                     }}
                 />
-                {/* disengaged, the pill takes the speeds' row (nothing drives until Reconnect), so the two never overlap */}
-                {state.halt
-                    ? <DisengagedPill app={app} halt={state.halt} />
-                    : (
-                        <>
-                            <div className="hud-speed left" data-testid="hud-driving-speed"><DrivingSpeed app={app} /></div>
-                            <div className="hud-speed right" data-testid="hud-turning-speed"><TurningSpeed app={app} /></div>
-                        </>
-                    )}
+                {/* disengaged, the pill takes the speeds' row on a portrait phone (nothing drives until Reconnect), so the two
+                    never overlap; on its side the pill sits above STOP and the speeds stay over the sticks (styles.css) */}
+                {state.halt && <DisengagedPill app={app} halt={state.halt} />}
+                <div className="hud-speed left" data-testid="hud-driving-speed"><DrivingSpeed app={app} /></div>
+                <div className="hud-speed right" data-testid="hud-turning-speed"><TurningSpeed app={app} /></div>
                 <div className="hud-center" ref={center}>
                     {app.profile.joint && <JointHud app={app} />}
                     <Badge className="hud-note" data-testid="drive-readout">
