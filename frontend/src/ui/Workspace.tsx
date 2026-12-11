@@ -220,7 +220,7 @@ function useFrame(mobile: boolean): Frame {
         const bars = new ResizeObserver(again)
         const watched = new Set<Element>()
         const watch = () => {
-            for (const element of document.querySelectorAll(".main-bar, .drive-hud.mobile, .phone-corners")) {
+            for (const element of document.querySelectorAll(".app, .main-bar, .drive-hud.mobile, .phone-corners")) {
                 if (!watched.has(element)) {
                     watched.add(element)
                     bars.observe(element)
@@ -247,7 +247,8 @@ function useFrame(mobile: boolean): Frame {
     const underSticks = mobile && matchMedia(PHONE_LANDSCAPE).matches
     const dock = mobile && !underSticks ? document.querySelector(".drive-hud.mobile")?.getBoundingClientRect().top : undefined
     return {
-        width: innerWidth,
+        // a phone: the page sits between what covers its sides (styles.css --side-left / right)
+        width: document.querySelector(".app")?.getBoundingClientRect().width ?? innerWidth,
         height,
         // a phone: the panels start below its corner buttons; desktop: at the top, down to the bar along the bottom
         top: mobile ? document.querySelector(".phone-corners")?.getBoundingClientRect().bottom ?? 0 : 0,

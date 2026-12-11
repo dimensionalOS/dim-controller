@@ -41,6 +41,10 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 .dim { color: var(--muted-fg); }
 
 .app { position: fixed; inset: 0; }
+/* a phone: what covers its sides, Desktop's moon and dock (along the side the phone's bottom turned to, --dim-inset-left /
+   right from the shell) or a notch; the page sits between them, so the view, the sticks and the buttons centre in what's left */
+:root { --side-left: max(env(safe-area-inset-left, 0px), var(--dim-inset-left, 0px)); --side-right: max(env(safe-area-inset-right, 0px), var(--dim-inset-right, 0px)); }
+.app.mobile { left: var(--side-left); right: var(--side-right); }
 /* the app's cards are boxes (menus, popovers, notes) that lay out their own content: no column gap from the library */
 .dr-card { display: block; gap: 0; }
 
@@ -124,7 +128,7 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 .record-options { position: fixed; bottom: calc(var(--lv-bar-h) + 8px + var(--dim-inset-bottom)); right: calc(8px + var(--dim-inset-right)); width: 380px; z-index: 45; display: flex; flex-direction: column;
     max-height: calc(100vh - var(--lv-bar-h) - 24px - var(--dim-inset-bottom)); overflow: auto; padding: 8px 14px 14px; box-shadow: var(--shadow-lg); }
 .mobile .record-options { bottom: auto; top: calc(56px + env(safe-area-inset-top)); max-height: calc(100vh - 72px - env(safe-area-inset-top)); }
-.mobile .record-options { left: 8px; right: 8px; width: auto; }
+.mobile .record-options { left: calc(8px + var(--side-left)); right: calc(8px + var(--side-right)); width: auto; }
 .mobile .record-extra, .mobile .record-control .record-label:not(.record-pending) { display: none; }
 .record-toggle.pending .record-dot { animation: none; opacity: 0.5; }
 .mobile .record-control .record-split > .record-toggle { padding: 0 9px; }
@@ -297,6 +301,7 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 /* ── overlays (ui/Overlays.tsx): the palette and the shortcut list ── */
 .lv-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: calc(10vh + env(safe-area-inset-top)) 12px 12px;
     background: color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(3px); }
+.mobile .lv-overlay { padding-left: calc(12px + var(--side-left)); padding-right: calc(12px + var(--side-right)); }
 .palette, .shortcut-help { width: min(640px, 100%); max-height: min(72vh, 640px); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); border-color: var(--border-strong); }
 .palette-search { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); color: var(--muted-fg); }
 .palette-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--fg); font: 15px var(--sans); }
@@ -623,8 +628,9 @@ h3.dr-h3.first { margin-top: 4px; }
 /* landscape phone (useMobile.ts PHONE_LANDSCAPE): the main view fills the screen and the sticks lie over its lower
    corners, the center column stays narrow */
 @media (orientation: landscape) and (max-height: 520px) {
-    .app.mobile { --phone-hud-h: min(62vh, 260px); }
-    .drive-hud.mobile { height: var(--phone-hud-h); --stick: clamp(104px, 38vh, 150px); --hud-center: min(30vw, 260px); }
+    /* the column between the sticks (STOP, FAST): the joint tabs sit in it too, above its buttons (--hud-reach, DriveHud.tsx) */
+    .app.mobile { --phone-hud-h: min(62vh, 260px); --phone-center: min(30%, 260px); }
+    .drive-hud.mobile { height: var(--phone-hud-h); --stick: clamp(104px, 38vh, 150px); --hud-center: var(--phone-center); }
     /* the touch zone hugs the stick, so a drag in the main view above it orbits instead of driving */
     .drive-hud.mobile > .stick-zone { align-self: end; height: calc(var(--stick) + 16px); margin-bottom: 25px; }
     .dr-thumbstick-base { top: 50%; }
@@ -639,6 +645,21 @@ h3.dr-h3.first { margin-top: 4px; }
     .app .joint-hud .joint-jog-button { height: 38px; }
     .joint-hud .joint-jog-button[data-testid="joint-up"] { grid-column: 3; grid-row: 1; }
     .joint-hud .joint-jog-button[data-testid="joint-down"] { grid-column: 1; grid-row: 1; }
+    /* the buttons and chips in one row across the top: the main view starts higher */
+    .app .phone-corners { flex-wrap: nowrap; }
+    .app .corner-chips { order: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
+    /* the joint tabs between the sticks, over STOP, not under the right thumb; Plan / Execute above the view's middle */
+    .mobile .joint-side { top: 8px; right: auto; left: 50%; bottom: calc(var(--hud-reach, 0px) + 8px); width: var(--phone-center); transform: translateX(-50%);
+        border: 1px solid var(--border-strong); border-radius: var(--radius, 8px); }
+    .mobile .scene-slot:has(.joint-side) .scene-waiting { right: 0; }
+    /* the view cube higher: clear of the right stick's speed */
+    .mobile .scene .dr-scene-viewcube { top: 8px; }
+    /* the live velocity on one line, wider than the column if it must */
+    .drive-hud.mobile .hud-note { white-space: nowrap; overflow: visible; max-width: none; }
+    /* disengaged: the pill right above STOP, between the sticks (the speeds it replaces sit over the sticks) */
+    .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: calc(var(--hud-stack, 0px) + 6px); }
+    .mobile .joint-top { top: 8px; left: 50%; max-width: calc(100% - 16px); }
+    .mobile .joint-top ~ .joint-side { top: 56px; }
 }
 .drive-hud.mobile { position: absolute; z-index: 7; }
 html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll-behavior: none; }
@@ -1240,6 +1261,13 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .joint-side { position: absolute; top: 34px; right: 0; bottom: 0; width: min(340px, 45%); z-index: 5; overflow-y: auto; padding: 8px 12px 12px; box-sizing: border-box;
     background: var(--card); border-left: 1px solid var(--border-strong); display: flex; flex-direction: column; gap: 8px; }
 .joint-side .dr-tabs { flex: none; }
+/* a phone's joint tabs are narrow: each label over its control, so nothing runs past the edge */
+.mobile .joint-side .dr-field--inline { flex-direction: column; align-items: stretch; gap: 4px; }
+.mobile .joint-side .dr-field--inline > .dr-field-label { width: auto; }
+.mobile .joint-side .joint-pick-row { min-width: 0; }
+.mobile .joint-side .joint-pick-row .joint-chip { min-width: 0; }
+/* a phone has no keys to hint at */
+.mobile .joint-side .joint-pick-row > .hint { display: none; }
 /* Settings: the keyboard shortcuts, first and full width */
 .keyboard-shortcuts-button { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-start; margin: 4px 0 8px; }
 .keyboard-shortcuts-button .lv-kbd { margin-left: auto; }

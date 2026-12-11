@@ -12,7 +12,7 @@ import { Badge, Button, Card, releaseAllThumbSticks, TextInput, ThumbStick } fro
 import { shapeStick, smoothToward } from "dimos-react"
 import { sticksJoy } from "../core/joy.ts"
 import type { DriveHalt } from "../core/drive.ts"
-import { useEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { popoverPosition } from "./panelDrag.ts"
 import { JointHud } from "./JointControl.tsx"
@@ -69,6 +69,51 @@ function DisengagedPill({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
     )
 }
 
+/**
+ * How far the phone HUD's middle column (STOP, FAST, a joint's jog) reaches up from the HUD's bottom, as `--hud-stack` on
+ * the page, and with the disengaged pill over it, `--hud-reach`: a landscape phone puts the pill right above the column
+ * and the 3D view's joint tabs above both (styles.css).
+ */
+export function useHudStack(center: RefObject<HTMLDivElement | null>, mobile: boolean) {
+    useEffect(() => {
+        const column = center.current
+        const hud = column?.closest<HTMLElement>(".drive-hud")
+        const page = column?.closest<HTMLElement>(".app")
+        if (!column || !hud || !page) {
+            return
+        }
+        const pill = () => hud.querySelector(":scope > .drive-halt-pill")
+        const measure = () => {
+            const bottom = hud.getBoundingClientRect().bottom
+            const reach = (elements: Element[]) => Math.ceil(Math.max(0, ...elements.map((element) => bottom - element.getBoundingClientRect().top)))
+            const stack = reach([...column.children])
+            page.style.setProperty("--hud-stack", `${stack}px`)
+            page.style.setProperty("--hud-reach", `${Math.max(stack, reach([pill()].filter((element) => element !== null)))}px`)
+        }
+        const sizes = new ResizeObserver(measure)
+        const watch = () => {
+            sizes.disconnect()
+            for (const element of [hud, ...column.children, pill()]) {
+                if (element) {
+                    sizes.observe(element)
+                }
+            }
+            measure()
+        }
+        // a button that comes or goes (a joint's jog, the pill)
+        const children = new MutationObserver(watch)
+        children.observe(column, { childList: true })
+        children.observe(hud, { childList: true })
+        watch()
+        return () => {
+            sizes.disconnect()
+            children.disconnect()
+            page.style.removeProperty("--hud-stack")
+            page.style.removeProperty("--hud-reach")
+        }
+    }, [center, mobile])
+}
+
 export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     const drive = app.drive
     const state = useStore(drive.state)
@@ -82,6 +127,8 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
         app.joy.sample("touch", sticksJoy(thumbs.current.left, thumbs.current.right))
     }
     useEffect(() => () => app.joy.release("touch"), [app])
+    const center = useRef<HTMLDivElement>(null)
+    useHudStack(center, mobile)
 
     if (mobile) {
         const moving = state.publishing && [...state.twist.linear, ...state.twist.angular].some((value) => value !== 0)
@@ -107,7 +154,7 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                             <div className="hud-speed right" data-testid="hud-turning-speed"><TurningSpeed app={app} /></div>
                         </>
                     )}
-                <div className="hud-center">
+                <div className="hud-center" ref={center}>
                     {app.profile.joint && <JointHud app={app} />}
                     <Badge className="hud-note" data-testid="drive-readout">
                         {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
