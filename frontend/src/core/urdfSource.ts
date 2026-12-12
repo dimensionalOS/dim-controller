@@ -111,6 +111,8 @@ export class UrdfSource {
     #descriptionAsk: { timer: ReturnType<typeof setInterval>; until: number } | null = null
     /** a mesh asked for this long ago without a reply is asked for again (Settings → Advanced → Robot model) */
     meshRetryMs = MESH_RETRY_MS
+    /** the latest URDF's cache lookup, settled once its first meshes are asked for (tests await it) */
+    cacheLookup: Promise<void> = Promise.resolve()
 
     constructor(readonly connection: Connection) {}
 
@@ -251,7 +253,7 @@ export class UrdfSource {
             meshLog(`${kind}: ${this.#files.length} files, ${named} hashed in their name, ${beside} in assetInfo, the rest cached under the ${kind}'s`)
             this.state.update({ description, meshesWanted: meshUris(description).length, problem: null })
             this.#count()
-            this.#loadCached(description)
+            this.cacheLookup = this.#loadCached(description)
         } catch (error) {
             this.state.update({ problem: `the ${kind}: ${error}` })
         }
