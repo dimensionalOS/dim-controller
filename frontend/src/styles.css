@@ -292,10 +292,6 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 .joint-pick-row .joint-jog-button { width: 30px; }
 .joint-section { padding: 6px 0; border-top: 1px solid var(--dimos-desktop--line--normal); border-bottom: 1px solid var(--dimos-desktop--line--normal); margin: 6px 0; }
 /* phone, between the sticks above STOP: the chip, then ▲ ▼ side by side (on its side: ▲ chip ▼ in one row) */
-.joint-hud { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
-.joint-hud .joint-chip { grid-column: 1 / -1; height: 30px; justify-content: center; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); }
-.app .joint-hud .joint-jog-button { height: 44px; padding: 0; font-size: 18px; touch-action: none; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); }
-.joint-hud .joint-jog-button[aria-pressed="true"] { color: var(--dimos-desktop--solid--fg--normal); background: var(--dimos-desktop--primary--fg--accent); border-color: var(--dimos-desktop--primary--fg--normal); box-shadow: 0 0 10px var(--lv-over-video); }
 
 /* ── overlays (ui/Overlays.tsx): the palette and the shortcut list ── */
 .lv-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: calc(10vh + env(safe-area-inset-top)) 12px 12px;
@@ -594,7 +590,6 @@ h3.dr-h3.first { margin-top: 4px; }
 .drive-hud.mobile > .hud-speed { position: absolute; top: 4px; z-index: 1; width: calc((100% - var(--hud-center)) / 2); display: flex; justify-content: center; pointer-events: none; }
 .drive-hud.mobile > .hud-speed > .speed-stepper { pointer-events: auto; touch-action: manipulation; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); border-radius: var(--dimos-desktop--effect--radius-md, 8px); }
 .drive-hud.mobile > .hud-speed.left { left: 0; }
-.drive-hud.mobile.halted > .hud-speed { display: none; }
 .drive-hud.mobile > .hud-speed.right { right: 0; }
 .drive-hud.mobile > .hud-speed .speed-stepper { gap: 0; }
 .drive-hud.mobile > .hud-speed .dr-btn--icon { width: 30px; height: 34px; min-width: 0; padding: 0; }
@@ -629,14 +624,15 @@ h3.dr-h3.first { margin-top: 4px; }
    (ui/PhoneCorners.tsx ViewWheel) between the sticks */
 @media not all and (orientation: landscape) and (max-height: 520px) {
     .drive-hud.mobile { --hud-top-button: min(calc((100% - var(--hud-center)) / 2 - 16px), 150px); }
-    /* the column between the sticks stays clear of the bottom row (the speeds' 34px buttons, or the disengaged pill) */
-    .drive-hud.mobile > .hud-center { position: static; justify-content: center; gap: 6px; padding: 0 0 calc(34px + 8px); }
+    /* the column between the sticks, the wheel at its top and the readout under it, stays clear of the top row (STOP, FAST, the disengaged pill: 44px) and the speeds' (34px) */
+    .drive-hud.mobile > .hud-center { position: static; justify-content: flex-start; gap: 6px; padding: calc(44px + 8px) 0 calc(34px + 8px); }
     .drive-hud.mobile > .hud-speed { top: auto; bottom: 4px; }
     .app .drive-hud.mobile :is(.stop-button, .boost-button) { position: absolute; top: 4px; z-index: 1; width: var(--hud-top-button); height: 44px; }
     .app .drive-hud.mobile .stop-button { left: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
     .app .drive-hud.mobile .boost-button { right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
-    /* disengaged, the pill takes the speeds' row */
-    .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: 4px; }
+    /* disengaged: the pill sits between STOP and FAST (the speeds stay under the sticks), its text on two lines if it must */
+    .drive-hud.mobile > .drive-halt-pill { top: 4px; width: calc(var(--hud-center) - 8px); max-width: none; height: 44px; padding: 0 6px;
+        border-radius: var(--dimos-desktop--effect--radius-md, 8px); white-space: normal; line-height: 1.15; font-size: 11px; }
 }
 .hud-panel-wheel { display: flex; width: 100%; }
 .hud-panel-wheel:empty { display: none; }
@@ -672,12 +668,7 @@ h3.dr-h3.first { margin-top: 4px; }
     .app .drive-hud.mobile .stop-button { height: 44px; width: min(100%, 150px); }
     .app .drive-hud.mobile .boost-button { height: 32px; width: min(100%, 150px); }
     .drive-hud.mobile .hud-note { position: static; transform: none; order: 3; max-width: 100%; color: var(--dimos-desktop--primary--fg--normal); text-shadow: 0 1px 3px var(--dimos-desktop--primary--bg--page); }
-    .joint-hud { grid-template-columns: 44px 1fr 44px; width: min(100%, 220px); }
-    .joint-hud .joint-chip { grid-column: 2; grid-row: 1; height: 38px; }
-    .app .joint-hud .joint-jog-button { height: 38px; }
-    .joint-hud .joint-jog-button[data-testid="joint-up"] { grid-column: 3; grid-row: 1; }
-    .joint-hud .joint-jog-button[data-testid="joint-down"] { grid-column: 1; grid-row: 1; }
-    /* the top bar: one compact row (smaller buttons and chips), so the main view starts higher */
+            /* the top bar: one compact row (smaller buttons and chips), so the main view starts higher */
     .app .phone-corners { flex-wrap: nowrap; padding: calc(4px + env(safe-area-inset-top)) 6px 4px; gap: 4px; }
     .app .corner-chips { order: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
     .app .phone-corners .corner-button.dr-btn--icon { width: 32px; height: 32px; }
@@ -686,15 +677,13 @@ h3.dr-h3.first { margin-top: 4px; }
     /* each side alike: the stick's name, its speed, then the stick, centred in the stick's column */
     .drive-hud.mobile { --stick: clamp(100px, 34vh, 140px); }
     .drive-hud.mobile > .hud-speed { top: auto; bottom: calc(var(--stick) + 39px); }
-    .drive-hud.mobile.halted > .hud-speed { display: flex; }
     .drive-hud.mobile > .hud-speed .dr-btn--icon { height: 28px; }
     .drive-hud.mobile .dr-thumbstick-label { bottom: calc(100% + 42px); }
     /* STOP and FAST share a row, the readout under them */
     .hud-center { flex-flow: row wrap; justify-content: center; align-content: flex-end; }
-    .hud-center > .joint-hud, .hud-center > .hud-note { flex: 1 0 100%; justify-content: center; }
+    .hud-center > .hud-note { flex: 1 0 100%; justify-content: center; }
     .app .drive-hud.mobile .stop-button { flex: 1.6 1 0; width: auto; }
     .app .drive-hud.mobile .boost-button { flex: 1 1 0; width: auto; height: 44px; }
-    .joint-hud { margin: 0 auto; }
     /* the live velocity on one line, wider than the column if it must */
     .drive-hud.mobile .hud-note { white-space: nowrap; overflow: visible; max-width: none; }
     /* disengaged: a slim chip in the readout's place under STOP (the readout is all zeros then), still a tap to Reconnect */
@@ -702,7 +691,7 @@ h3.dr-h3.first { margin-top: 4px; }
         padding: 0 10px; font-size: 11px; box-shadow: none; }
     .drive-hud.mobile.halted .hud-note { visibility: hidden; }
     /* joint control on: the joint tabs open as a sheet over the right stick from their tab (top middle of the view), so the
-       view stays clear; while it's open the turn stick and the jog over STOP give way to it */
+       view stays clear; while it's open the turn stick gives way to it */
     .mobile .joint-sheet-tab { display: inline-flex; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; align-items: center; gap: 5px;
         background: var(--dimos-desktop--overlay--card); }
     .mobile .joint-sheet-tab[aria-pressed="true"] { color: var(--dimos-desktop--primary--fg--accent); border-color: var(--dimos-desktop--primary--fg--accent); }
@@ -710,7 +699,6 @@ h3.dr-h3.first { margin-top: 4px; }
     .mobile .joint-side.open { top: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); right: 8px; width: calc((100% - var(--phone-center)) / 2 - 16px); z-index: 8;
         border: 1px solid var(--dimos-desktop--line--strong); border-radius: var(--dimos-desktop--effect--radius-md, 8px); }
     .app:has(.joint-side.open) .drive-hud.mobile > :is(.stick-zone.right, .hud-speed.right) { visibility: hidden; }
-    .app:has(.joint-side.open) .drive-hud.mobile .joint-hud { display: none; }
     .app.mobile .scene-slot:has(.joint-side) .dr-scene-viewcube { visibility: visible; }
     .app.mobile .scene-slot:has(.joint-side.open) .dr-scene-viewcube { visibility: hidden; }
     .mobile .scene-slot:has(.joint-side) .scene-waiting { right: 0; }

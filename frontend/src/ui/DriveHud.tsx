@@ -2,7 +2,7 @@
 // over the main view while held (ui/KeyOverlay.tsx). Phone: two thumbs, a left stick that translates (forward/back, plus strafe for profiles
 // that strafe) and a right stick that turns (plus up/down for profiles with a vertical axis), each with its speed's − / + fixed
 // below it (driving left, turning right; above it on a phone's side), STOP over the left stick and FAST over the right
-// (between them on its side), and between the sticks a profile's joint control (ui/JointControl.tsx) and the panel wheel. Both show the agent's commands (POST api/drive), dry runs included.
+// (between them on its side), and between the sticks the readout and the panel wheel. Both show the agent's commands (POST api/drive), dry runs included.
 import { disengagedBanner, disengagedShort, disengagedText } from "./barStatus.ts"
 import { profileAxes } from "../core/gamepad.ts"
 import type { ViewerApp } from "../core/app.ts"
@@ -15,7 +15,6 @@ import type { DriveHalt } from "../core/drive.ts"
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { popoverPosition } from "./panelDrag.ts"
-import { JointHud } from "./JointControl.tsx"
 import { Icon } from "./icons.tsx"
 import { DrivingSpeed, MaxLatencyInput, TurningSpeed } from "./DrivePanel.tsx"
 import { panelWheelSlot } from "./PhoneCorners.tsx"
@@ -51,7 +50,7 @@ export function DisengagedBanner({ app, halt }: { app: ViewerApp; halt: DriveHal
     )
 }
 
-/** The phone's version: one pill over the top of the sticks, in place of the speeds (it takes no room, so STOP never moves); a tap reconnects. */
+/** The phone's version: one pill between STOP and FAST (it takes no room, so nothing moves); a tap reconnects. */
 function DisengagedPill({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
     const text = halt.reconnecting ? "Reconnecting…" : `${disengagedShort(halt)}${halt.reason === "latency" ? " lag" : ""} · Reconnect`
     return (
@@ -99,18 +98,17 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                         thumbJoy("left", x, y)
                     }}
                 />
-                {/* disengaged, the pill takes the speeds' row on a portrait phone (nothing drives until Reconnect), so the two
-                    never overlap; on its side the pill is a slim chip under STOP and the speeds stay over the sticks (styles.css) */}
+                {/* disengaged: the pill sits between STOP and FAST on a portrait phone, a slim chip under STOP on its side; the
+                    speeds always stay (styles.css) */}
                 {state.halt && <DisengagedPill app={app} halt={state.halt} />}
                 <div className="hud-speed left" data-testid="hud-driving-speed"><DrivingSpeed app={app} /></div>
                 <div className="hud-speed right" data-testid="hud-turning-speed"><TurningSpeed app={app} /></div>
                 <div className="hud-center">
-                    {app.profile.joint && <JointHud app={app} />}
+                    {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
+                    <div className="hud-panel-wheel" ref={holdPanelWheel} />
                     <Badge className="hud-note" data-testid="drive-readout">
                         {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
                     </Badge>
-                    {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
-                    <div className="hud-panel-wheel" ref={holdPanelWheel} />
                     <Button
                         className="stop-button"
                         data-testid="stop-button"
