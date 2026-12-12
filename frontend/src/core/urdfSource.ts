@@ -22,7 +22,7 @@ import { decode, encode } from "./lcm/lcm.ts"
 import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
 import { decodeMeshFile, meshGeometry, meshTextures, meshUris, parseUrdf } from "dimos-react/three"
-import { cachedFile, meshLog, splitHash, storeFile } from "./meshCache.ts"
+import { cachedFile, cacheWork, meshLog, splitHash, storeFile } from "./meshCache.ts"
 import { loadSplats, type SplatAsset, splatFileType, StaleBuildError } from "./splats.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
 import type { RobotDescription } from "./robotDescription.ts"
@@ -301,7 +301,7 @@ export class UrdfSource {
         const known = this.#hashOf(uri)
         // the reply's own hash wins when it carries one: the file may have changed since the description was made
         if (known.hash) {
-            this.#store(known.base, reply.hash ?? known.hash, file.data.slice())
+            cacheWork(this.#store(known.base, reply.hash ?? known.hash, file.data.slice()))
         }
         this.#load(uri, file.data)
         this.#askForMeshes()

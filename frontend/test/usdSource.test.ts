@@ -14,6 +14,7 @@ import { IDBFactory } from "npm:fake-indexeddb@6.0.0"
 import { Store } from "../src/core/store.ts"
 import type { Connection, ConnectionState } from "../src/core/transport.ts"
 import { cachedFile, resetCacheConnection } from "../src/core/meshCache.ts"
+import { indexedDbIdle, until } from "./settle.ts"
 import { decode } from "../src/core/lcm/lcm.ts"
 import { FILE_INFO, FILE_REQUEST, UrdfSource } from "../src/core/urdfSource.ts"
 import { installUsdParser, isUsdName, type UsdParser } from "../src/core/usd.ts"
@@ -82,7 +83,6 @@ function standIn(hashes = true): UsdParser {
     }
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const quietly = async (run: () => Promise<void>) => {
     const info = console.info
     console.info = () => {}
@@ -102,7 +102,8 @@ async function withUsd(parser: UsdParser | null, run: () => Promise<void>) {
     try {
         await quietly(run)
     } finally {
-        await wait(50)
+        // fake-indexeddb's work runs on its own tasks: all of it done
+        await indexedDbIdle()
         delete global.indexedDB
         resetCacheConnection()
         installUsdParser(previous)
@@ -141,13 +142,11 @@ async function load({ served = true, layer = LAYER, mesh = MESH } = {}) {
     } as unknown as Connection
     const source = new UrdfSource(connection)
     const release = source.acquire()
-    for (let tries = 0; tries < 100 && source.state.get().meshesLoaded < 1; tries++) {
-        await wait(20)
-    }
+    await until(source.state, (state) => state.meshesLoaded >= 1)
     const state = source.state.get()
     release()
     // the store's transaction commits
-    await wait(50)
+    await indexedDbIdle()
     return { requests: [...new Set(requests)], description: state.description, loaded: state.meshesLoaded, wanted: state.meshesWanted, problem: state.problem }
 }
 

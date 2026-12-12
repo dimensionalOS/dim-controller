@@ -7,6 +7,7 @@ import { decode } from "../src/core/lcm/lcm.ts"
 import { GOAL_KEY, hasHeading, listBytes, poseGoalBytes, POSE_GOAL_KEY, POSE_STAMPED, NamedLocations, type NamedPose, POINT_STAMPED, readList, renamedLocation, replaces, REQUEST_KEY, SNAPSHOT_KEY, stringBytes, UPDATE_TYPE, withLocation, withoutLocation } from "../src/core/namedLocations.ts"
 import { Store } from "../src/core/store.ts"
 import type { Connection } from "../src/core/transport.ts"
+import { onFakeClock } from "./fakeClock.ts"
 
 // dimos's own encoding of a snapshot: InteractiveMarkerUpdate([named_pose("kitchen", PoseStamped(ts=1700000000.5,
 // frame_id="map", position=[1, 2, 0], orientation=[0, 0, 0.7071067811865476, 0.7071067811865476])), named_pose("dock",
@@ -137,23 +138,23 @@ Deno.test("each connect asks for the list", async () => {
     }
 })
 
-Deno.test("it keeps asking while no list has come, and stops at the first one", async () => {
+Deno.test("it keeps asking while no list has come, and stops at the first one", () => onFakeClock(async (time) => {
     const fake = fakeConnection()
     // a module that starts after this page has nobody to tell and this page has already asked, so it asks again
     const named = new NamedLocations(fake.connection, 1)
     try {
         fake.status.set({ state: "connected" })
-        await new Promise((resolve) => setTimeout(resolve, 25))
+        await time.tickAsync(25)
         const asked = fake.sent.filter((one) => one.key === REQUEST_KEY).length
         assertEquals(asked > 1, true, `asked ${asked} times`)
         fake.deliver(listBytes([at("kitchen", 1)], rev(2)))
         const after = fake.sent.length
-        await new Promise((resolve) => setTimeout(resolve, 25))
+        await time.tickAsync(25)
         assertEquals(fake.sent.length, after, "the list came: stop asking")
     } finally {
         named.stop()
     }
-})
+}))
 
 Deno.test("strings are std_msgs.String", () => {
     assertEquals(decode("std_msgs.String", stringBytes("kitchen")).data, "kitchen")

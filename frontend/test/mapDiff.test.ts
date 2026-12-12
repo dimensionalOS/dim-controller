@@ -6,6 +6,7 @@ import { encode } from "../src/core/lcm/lcm.ts"
 import { DiffMap, hasDiffTopic, isDiffTopic, MapDiffFeed, readFlaggedCloud, subscribeDiffMap } from "../src/core/mapDiff.ts"
 import { Store } from "../src/core/store.ts"
 import type { Connection, Topic } from "../src/core/transport.ts"
+import { onFakeClock } from "./fakeClock.ts"
 
 /** A ray tracer's cloud: x, y, z, intensity, then each flag as a u8, as its points_to_cloud packs it. */
 function cloudBytes(points: number[][], flags: string[], stampSec: number): Uint8Array {
@@ -62,7 +63,7 @@ Deno.test("a map_update draws the global map, and the global_map beside it leave
     assertEquals(hasDiffTopic(global, [other, update]), true)
 })
 
-Deno.test("the feed asks for a keyframe until one comes, and again on a reconnect", async () => {
+Deno.test("the feed asks for a keyframe until one comes, and again on a reconnect", () => onFakeClock(async (time) => {
     const puts: string[] = []
     const deliver = new Map<string, (message: unknown) => void>()
     const status = new Store<{ state: string }>({ state: "connected" })
@@ -86,14 +87,14 @@ Deno.test("the feed asks for a keyframe until one comes, and again on a reconnec
     deliver.get(update.key)!({ bytes: cloudBytes([[1.5, 0.5, 0.5, 0, 1]], ["premap", "change"], 6), timestamp: 0 })
     assertEquals(shown, [1, 2])
 
-    await new Promise((resolve) => setTimeout(resolve, 200))
+    await time.tickAsync(200)
     assertEquals(puts.length, 1, "no more asking once the keyframe came")
     status.set({ state: "lost" })
     status.set({ state: "connected" })
     assertEquals(puts.length, 2, "a reconnect asks again")
     feed.close()
     assertEquals(deliver.size, 0)
-})
+}))
 
 Deno.test("the 3D view and the 2D map share one feed: one keyframe ask, one subscription each, closed with the last", () => {
     const puts: string[] = []

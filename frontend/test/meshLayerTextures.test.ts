@@ -4,6 +4,7 @@ import { IDBFactory } from "npm:fake-indexeddb@6.0.0"
 import { Store } from "../src/core/store.ts"
 import type { Connection, ConnectionState } from "../src/core/transport.ts"
 import { resetCacheConnection } from "../src/core/meshCache.ts"
+import { indexedDbIdle, until } from "./settle.ts"
 import { decode } from "../src/core/lcm/lcm.ts"
 import { FILE_INFO, FILE_REQUEST, UrdfSource } from "../src/core/urdfSource.ts"
 import { installUsdParser, type UsdParser } from "../src/core/usd.ts"
@@ -44,7 +45,6 @@ function fileInfo(uri: string, data: Uint8Array): Uint8Array {
     return bytes
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** a page load: a UrdfSource on a fake connection answering `*.usd`, the mesh layer and its image by those names */
 async function load() {
@@ -76,12 +76,11 @@ async function load() {
     } as unknown as Connection
     const source = new UrdfSource(connection)
     const release = source.acquire()
-    for (let tries = 0; tries < 200 && (source.state.get().meshesLoaded < 2 || source.state.get().meshesWanted < 2); tries++) {
-        await wait(20)
-    }
+    await until(source.state, (state) => state.meshesLoaded >= 2 && state.meshesWanted >= 2)
     const state = source.state.get()
     release()
-    await wait(50)
+    // the store's transactions commit
+    await indexedDbIdle()
     return { source, requests: [...new Set(requests)], loaded: state.meshesLoaded, wanted: state.meshesWanted, problem: state.problem }
 }
 
@@ -110,7 +109,7 @@ Deno.test("a mesh layer's texture is asked for by the name dimos serves it under
         assertEquals([second.loaded, second.wanted], [2, 2])
         assertEquals(second.requests, ["*.urdf", "*.usd"])
     } finally {
-        await wait(50)
+        await indexedDbIdle()
         delete global.indexedDB
         resetCacheConnection()
         installUsdParser(previous)
