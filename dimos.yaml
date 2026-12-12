@@ -1,7 +1,7 @@
 title: Controller
 spec-version: v1.9 # the dimos.yaml spec version this file follows
 theme: 2 # /theme.css without the old short names: only --dimos-desktop--… variables
-version: "0.4.48"
+version: "0.4.49"
 uses:
     "@dimos-gateway":
         # what's running (and its log dir, for recordings), then its Twist inputs, for the drive topic picker
