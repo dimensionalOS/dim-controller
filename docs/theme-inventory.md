@@ -38,7 +38,7 @@ for them; styles.css reads `--track-label` and `--label-case` in a few places (s
 | file:line | value | what it styles | class | token |
 |---|---|---|---|---|
 | frontend/public/icon.svg:4-17; icon.svg:4-17 (identical files) | tile `#08223a → #07070f`, sheen/rim `#fff` at 0.13/0.45/0.1/0.06, glyph gradient `#a6fbff → #3d7bff`, mask `#fff`/`#000`, scanline greys `#e2e2e2 #c2c2c2`, core flood `#fffaf0` 0.24, horizon lines `#8b5cff` 0.45, bloom 0.6 | the app icon (dimOS app icon set v6) | c | brand |
-| frontend/public/robots/*.svg (picked by ui/RobotIcon.tsx) | `<type>.svg` (dark) / `<type>_research.svg` (light) | robot-type icons | c | brand art; two variants by light/dark only |
+| frontend/public/robots/*.svg (drawn inline by ui/RobotIcon.tsx) | one `<type>.svg`: per-type accent, line gradient, glow opacities, each `var(--dimos-desktop--robot--icon-…, today's colors mixed by --dimos-desktop--mode--dark)` | robot-type icons | a | --dimos-desktop--mode--dark (Portal's glow when 1, Research's ink when 0) |
 
 ## The app's own CSS custom properties
 
@@ -1028,7 +1028,7 @@ The controller calls `viewer.setTheme()` (App.tsx:61) on every `dimos-react-them
 
 | file:line | value | what it styles | class | token |
 |---|---|---|---|---|
-| ui/RobotIcon.tsx:6-7 | `./robots/${type}${dark ? "" : "_research"}.svg` (useTheme().dark) | robot-type icon: Portal glow art for dark, Research ink art for light (frontend/public/robots/*.svg) | c | image assets; only a dark/light switch, not per skin |
+| ui/RobotIcon.tsx | `./robots/${type}.svg`, inline | robot-type icon (frontend/public/robots/*.svg) | a | the SVG reads the theme's variables |
 | ui/icons.tsx:4-35 | path data only, drawn by dimos-react `Icon` with `currentColor` | workspace icons (settings gear, float, dock, fit, fill, ...) | a | inherits CSS `color` (themed in styles.css) |
 | ui/BarChips.tsx:41-42 | `fill="none" stroke="currentColor"`, `fill="currentColor"` | battery outline and nub | a | inherits CSS `color` |
 | ui/BarChips.tsx:43 | `className="battery-fill"` | battery charge (styles.css:69 `fill: var(--battery)`) | a | --battery → --ok / --warn / --close-red / --muted-fg |
