@@ -44,6 +44,14 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 /* a phone: what covers its sides, Desktop's moon and dock (along the side the phone's bottom turned to, --dim-inset-left /
    right from the shell) or a notch; the page sits between them, so the view, the sticks and the buttons centre in what's left */
 :root { --side-left: max(env(safe-area-inset-left, 0px), var(--dim-inset-left, 0px)); --side-right: max(env(safe-area-inset-right, 0px), var(--dim-inset-right, 0px)); }
+/* what covers the top and bottom: the status bar (the droid app's webview draws under it and says so in --dim-inset-top) or a notch */
+:root { --side-top: max(env(safe-area-inset-top, 0px), var(--dim-inset-top, 0px)); --side-bottom: max(env(safe-area-inset-bottom, 0px), var(--dim-inset-bottom, 0px)); }
+/* dimos-react's modals (Network, Gamepad, snapshots): inside the insets, so the status bar never covers the title or ×;
+   the × a finger's size (44px) without making the header taller */
+.dr-scrim { padding: calc(16px + var(--side-top)) calc(16px + var(--side-right)) calc(16px + var(--side-bottom)) calc(16px + var(--side-left)); }
+.dr-modal { max-height: 100%; }
+.dr-modal--xl { height: min(720px, 100%); }
+.dr-modal-close.dr-btn--icon { width: 44px; height: 44px; min-width: 44px; margin: -9px; }
 .app.mobile { left: var(--side-left); right: var(--side-right); }
 /* the app's cards are boxes (menus, popovers, notes) that lay out their own content: no column gap from the library */
 .dr-card { display: block; gap: 0; }
@@ -126,7 +134,7 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 /* its options open up from the bar (a phone: down from the corner) */
 .record-options { position: fixed; bottom: calc(var(--lv-bar-h) + 8px + var(--dim-inset-bottom)); right: calc(8px + var(--dim-inset-right)); width: 380px; z-index: 45; display: flex; flex-direction: column;
     max-height: calc(100vh - var(--lv-bar-h) - 24px - var(--dim-inset-bottom)); overflow: auto; padding: 8px 14px 14px; box-shadow: var(--dimos-desktop--effect--shadow-lg); }
-.mobile .record-options { bottom: auto; top: calc(56px + env(safe-area-inset-top)); max-height: calc(100vh - 72px - env(safe-area-inset-top)); }
+.mobile .record-options { bottom: auto; top: calc(56px + var(--side-top)); max-height: calc(100vh - 72px - var(--side-top)); }
 .mobile .record-options { left: calc(8px + var(--side-left)); right: calc(8px + var(--side-right)); width: auto; }
 .mobile .record-extra, .mobile .record-control .record-label:not(.record-pending) { display: none; }
 .record-toggle.pending .record-dot { animation: none; opacity: 0.5; }
@@ -294,7 +302,7 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 /* phone, between the sticks above STOP: the chip, then ▲ ▼ side by side (on its side: ▲ chip ▼ in one row) */
 
 /* ── overlays (ui/Overlays.tsx): the palette and the shortcut list ── */
-.lv-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: calc(10vh + env(safe-area-inset-top)) 12px 12px;
+.lv-overlay { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding: calc(10vh + var(--side-top)) 12px calc(12px + var(--side-bottom));
     background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 45%, transparent); backdrop-filter: blur(3px); }
 .mobile .lv-overlay { padding-left: calc(12px + var(--side-left)); padding-right: calc(12px + var(--side-right)); }
 .palette, .shortcut-help { width: min(640px, 100%); max-height: min(72vh, 640px); display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--dimos-desktop--effect--shadow-lg); border-color: var(--dimos-desktop--line--strong); }
@@ -514,7 +522,7 @@ h3.dr-h3.first { margin-top: 4px; }
 /* a phone's own long press (callout, text selection, dragging the video, a pan) would cancel the hold mid-zoom */
 .camera-body, .camera-body * { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
 /* the hidden zoom debug log (ui/ZoomDebug.tsx; ?debug=zoom or a triple tap on a camera) */
-.zoom-debug { position: fixed; left: 4px; right: 4px; top: calc(4px + env(safe-area-inset-top)); z-index: 10000; pointer-events: none; padding: 4px 6px; border-radius: 4px;
+.zoom-debug { position: fixed; left: 4px; right: 4px; top: calc(4px + var(--side-top)); z-index: 10000; pointer-events: none; padding: 4px 6px; border-radius: 4px;
     background: rgba(0, 0, 0, 0.8); color: #9f9; font: 10px/1.3 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } /* theme-ok: debug overlay */
 .zoom-debug-head { color: #ff9; margin-bottom: 2px; } /* theme-ok: debug overlay */
 /* fullscreen "fill": the picture (video, depth canvas) and its overlay crop alike, so boxes stay on what they mark */
@@ -669,7 +677,7 @@ h3.dr-h3.first { margin-top: 4px; }
     .app .drive-hud.mobile .boost-button { height: 32px; width: min(100%, 150px); }
     .drive-hud.mobile .hud-note { position: static; transform: none; order: 3; max-width: 100%; color: var(--dimos-desktop--primary--fg--normal); text-shadow: 0 1px 3px var(--dimos-desktop--primary--bg--page); }
             /* the top bar: one compact row (smaller buttons and chips), so the main view starts higher */
-    .app .phone-corners { flex-wrap: nowrap; padding: calc(4px + env(safe-area-inset-top)) 6px 4px; gap: 4px; }
+    .app .phone-corners { flex-wrap: nowrap; padding: calc(4px + var(--side-top)) 6px 4px; gap: 4px; }
     .app .corner-chips { order: 0; flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow: hidden; }
     .app .phone-corners .corner-button.dr-btn--icon { width: 32px; height: 32px; }
     .app .phone-corners .record-control .dr-btn { height: 32px; }
@@ -917,7 +925,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .arm-panel code, .drive-panel code { font: 11px var(--dimos-desktop--font--mono); }
 
 /* a phone: the drawers, Record and the palette over the main view's top corners, the chips between them */
-.phone-corners { position: absolute; top: 0; left: 0; right: 0; padding: calc(6px + env(safe-area-inset-top)) 8px 6px; z-index: 18; display: flex; align-items: center; gap: 6px; pointer-events: none; }
+.phone-corners { position: absolute; top: 0; left: 0; right: 0; padding: calc(6px + var(--side-top)) 8px 6px; z-index: 18; display: flex; align-items: center; gap: 6px; pointer-events: none; }
 .phone-corners > * { pointer-events: auto; }
 .corner-button.dr-btn--icon { width: 40px; height: 40px; padding: 0; flex: none; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 88%, transparent); backdrop-filter: blur(8px); box-shadow: var(--dimos-desktop--effect--shadow-md); }
 .corner-button[aria-pressed="true"] { color: var(--dimos-desktop--primary--fg--accent); border-color: var(--dimos-desktop--primary--fg--accent); }
@@ -958,7 +966,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .view-menu .quality-about { font-family: var(--dimos-desktop--font--mono); overflow-wrap: anywhere; }
 
 /* ── Steam Deck banner (ui/SteamDeckBanner.tsx): over the top of the main view ── */
-.steam-banner { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); z-index: 35;
+.steam-banner { position: absolute; top: calc(var(--side-top) + 8px); left: 50%; transform: translateX(-50%); z-index: 35;
     display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; max-width: calc(100vw - 32px); box-sizing: border-box;
     font: 12px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); box-shadow: var(--dimos-desktop--effect--shadow-md); border-color: var(--dimos-desktop--primary--fg--warn); }
 .steam-banner > svg { flex: none; color: var(--dimos-desktop--primary--fg--warn); }
