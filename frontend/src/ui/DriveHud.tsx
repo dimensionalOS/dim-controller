@@ -1,8 +1,8 @@
 // Driving on screen (no arming: keys and sticks always drive). Desktop: the profile's keys lighting up as they're held,
 // over the main view while held (ui/KeyOverlay.tsx). Phone: two thumbs, a left stick that translates (forward/back, plus strafe for profiles
 // that strafe) and a right stick that turns (plus up/down for profiles with a vertical axis), each with its speed's − / + fixed
-// above it (driving left, turning right), STOP and boost, and above STOP
-// a profile's joint control (ui/JointControl.tsx). Both show the agent's commands (POST api/drive), dry runs included.
+// below it (driving left, turning right; above it on a phone's side), STOP over the left stick and FAST over the right
+// (between them on its side), and between the sticks a profile's joint control (ui/JointControl.tsx) and the panel wheel. Both show the agent's commands (POST api/drive), dry runs included.
 import { disengagedBanner, disengagedShort, disengagedText } from "./barStatus.ts"
 import { profileAxes } from "../core/gamepad.ts"
 import type { ViewerApp } from "../core/app.ts"
@@ -18,6 +18,7 @@ import { popoverPosition } from "./panelDrag.ts"
 import { JointHud } from "./JointControl.tsx"
 import { Icon } from "./icons.tsx"
 import { DrivingSpeed, MaxLatencyInput, TurningSpeed } from "./DrivePanel.tsx"
+import { panelWheelSlot } from "./PhoneCorners.tsx"
 
 /** Driving disengaged by the link watch: why, and Reconnect (the only way to drive again). */
 export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
@@ -108,6 +109,8 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                     <Badge className="hud-note" data-testid="drive-readout">
                         {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
                     </Badge>
+                    {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
+                    <div className="hud-panel-wheel" ref={holdPanelWheel} />
                     <Button
                         className="stop-button"
                         data-testid="stop-button"
@@ -141,6 +144,13 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     }
 
     return <DriveKeys app={app} />
+}
+
+/** the panel wheel's slot: one function for every render, so React hands it over only on mount and unmount */
+const holdPanelWheel = (element: HTMLDivElement | null) => {
+    if (panelWheelSlot.get().element !== element) {
+        panelWheelSlot.set({ element })
+    }
 }
 
 /** A fixed-width signed speed ("+0.00", "-0.35"): the readout keeps its width as values change. */

@@ -47,3 +47,15 @@ export function useLockedViewport(enabled: boolean) {
         }
     }, [enabled])
 }
+
+/** A phone on its side (PHONE_LANDSCAPE), kept up to date as it turns. */
+export function usePhoneLandscape(): boolean {
+    const [landscape, setLandscape] = useState(() => matchMedia(PHONE_LANDSCAPE).matches)
+    useEffect(() => {
+        const media = matchMedia(PHONE_LANDSCAPE)
+        const onChange = () => setLandscape(media.matches)
+        media.addEventListener("change", onChange)
+        return () => media.removeEventListener("change", onChange)
+    }, [])
+    return landscape
+}

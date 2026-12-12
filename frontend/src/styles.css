@@ -625,6 +625,38 @@ h3.dr-h3.first { margin-top: 4px; }
 .app .drive-hud.mobile .stop-button:active, .app .drive-hud.mobile .stop-button:hover { background: var(--lv-stop-hover); box-shadow: 0 0 20px var(--lv-over-video); }
 .app .drive-hud.mobile .boost-button { width: 100%; height: 40px; padding: 0; font-weight: 700; touch-action: manipulation; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); }
 .drive-hud.mobile .boost-button[aria-pressed="true"] { border-color: var(--dimos-desktop--primary--fg--normal); box-shadow: 0 0 10px var(--lv-over-video); }
+/* portrait phone: STOP over the left stick and FAST over the right, each stick's speed under it, and the panel wheel
+   (ui/PhoneCorners.tsx ViewWheel) between the sticks */
+@media not all and (orientation: landscape) and (max-height: 520px) {
+    .drive-hud.mobile { --hud-top-button: min(calc((100% - var(--hud-center)) / 2 - 16px), 150px); }
+    /* the column between the sticks stays clear of the bottom row (the speeds' 34px buttons, or the disengaged pill) */
+    .drive-hud.mobile > .hud-center { position: static; justify-content: center; gap: 6px; padding: 0 0 calc(34px + 8px); }
+    .drive-hud.mobile > .hud-speed { top: auto; bottom: 4px; }
+    .app .drive-hud.mobile :is(.stop-button, .boost-button) { position: absolute; top: 4px; z-index: 1; width: var(--hud-top-button); height: 44px; }
+    .app .drive-hud.mobile .stop-button { left: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
+    .app .drive-hud.mobile .boost-button { right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
+    /* disengaged, the pill takes the speeds' row */
+    .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: 4px; }
+}
+.hud-panel-wheel { display: flex; width: 100%; }
+.hud-panel-wheel:empty { display: none; }
+/* the rows slide under a fixed window (the middle row is the shown view); --wheel-position is the row in the window */
+.view-wheel { --wheel-row: 32px; position: relative; width: 100%; height: calc(var(--wheel-row) * 3); overflow: hidden; box-sizing: border-box;
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab;
+    border: 1px solid var(--dimos-desktop--line--strong); border-radius: var(--dimos-desktop--effect--radius-md, 8px);
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); }
+.view-wheel.dragging { cursor: grabbing; }
+.view-wheel:focus-visible, .view-wheel.open { border-color: var(--dimos-desktop--primary--fg--accent); }
+.view-wheel::after { content: ""; position: absolute; left: 0; right: 0; top: var(--wheel-row); height: var(--wheel-row); box-sizing: border-box; pointer-events: none;
+    border-block: 1px solid var(--dimos-desktop--primary--fg--accent); }
+.view-wheel-rows { position: absolute; left: 0; right: 0; top: 0; transform: translateY(calc((1 - var(--wheel-position, 0)) * var(--wheel-row))); transition: transform 0.2s ease-out; }
+/* while a finger holds it the rows follow it exactly */
+.view-wheel.dragging .view-wheel-rows { transition: none; }
+.view-wheel-row { height: var(--wheel-row); display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 4px; opacity: 0.45;
+    font: 600 11px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); pointer-events: none; }
+.view-wheel-row.on { opacity: 1; color: var(--dimos-desktop--primary--fg--normal); }
+.view-wheel-row > svg { flex: none; }
+.view-wheel-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* landscape phone (useMobile.ts PHONE_LANDSCAPE): the main view fills the screen and the sticks lie over its lower
    corners, the center column stays narrow */
 @media (orientation: landscape) and (max-height: 520px) {
