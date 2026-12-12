@@ -1367,6 +1367,10 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .boot-shell { position: fixed; inset: 0; background: var(--dimos-desktop--primary--bg--page); }
 .boot-shell-stage { position: absolute; inset: 0 0 var(--lv-bar-h) 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--dimos-desktop--primary--fg--muted); }
 .boot-shell-hint { font-size: 12px; opacity: 0.7; }
+/* the page's second chunk failed twice (main.tsx): over the boot shell, so STOP and the keys still work */
+.boot-failed { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 10; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 18px;
+    max-width: calc(100% - 32px); text-align: center; font-size: 13px; border-radius: 10px; color: var(--dimos-desktop--primary--fg--danger, #ff6b6b);
+    background: var(--dimos-desktop--overlay--card, #11151f); border: 1px solid var(--dimos-desktop--line--strong, #2a3245); }
 .boot-phone .boot-slot { display: block; box-sizing: border-box; border: 1px solid var(--dimos-desktop--line--normal); border-radius: var(--dimos-desktop--effect--radius-md, 8px); background: var(--dimos-desktop--overlay--card); opacity: 0.6; }
 .boot-phone .boot-slot-record { width: 60px; height: 30px; flex: none; border-color: var(--lv-stop, var(--dimos-desktop--line--normal)); }
 .boot-phone .boot-placeholder { visibility: hidden; }
