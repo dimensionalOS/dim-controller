@@ -225,7 +225,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             const y = Math.min(stage.bottom - margin, Math.max(stage.top + margin, center.y))
             at[orientation] = toFraction({ x, y }, bounds)
         }
-        miniView.update({ open: false, at })
+        miniView.update({ open: false, at, id: null })
     }
     const swap = () => {
         if (shownId && main) {
