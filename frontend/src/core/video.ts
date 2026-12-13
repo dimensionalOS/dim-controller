@@ -138,6 +138,8 @@ interface Source {
     quality: Store<{ quality: VideoQuality }>
     /** a playing element for textures (the 3D projection), made on first use */
     element: HTMLVideoElement | null
+    /** its last user let go: it stops once the renders this task started are done, unless one takes it back first */
+    closing: ReturnType<typeof setTimeout> | null
 }
 
 export class VideoSources {
@@ -148,6 +150,8 @@ export class VideoSources {
     acquire(topic: Topic, use: StreamUse = "view"): Source {
         let source = this.#sources.get(topic.key)
         if (source) {
+            clearTimeout(source.closing ?? undefined)
+            source.closing = null
             source.uses[use]++
             this.#retune(topic, source)
             return source
@@ -156,7 +160,7 @@ export class VideoSources {
         const depth = new Store<{ image: DepthImage | null }>({ image: null })
         const quality = new Store<{ quality: VideoQuality }>({ quality: isDepthTopic(topic) ? "balanced" : loadQuality(topic.key) })
         const frame = new Store<{ frameId: string | null | undefined }>({ frameId: undefined })
-        source = { uses: { view: 0, preview: 0 }, options: {}, stop: () => {}, watched: new Map(), video, depth, frame, quality, element: null }
+        source = { uses: { view: 0, preview: 0 }, options: {}, stop: () => {}, watched: new Map(), video, depth, frame, quality, element: null, closing: null }
         source.uses[use] = 1
         source.options = this.#wanted(topic, source)
         this.#open(topic, source)
@@ -339,12 +343,21 @@ export class VideoSources {
             this.#retune(topic, source)
             return
         }
-        source.stop()
-        source.element?.pause()
-        if (source.element) {
-            source.element.srcObject = null
-        }
-        this.#sources.delete(topic.key)
+        // a camera moving between boxes (main ⇄ mini, a trade of streams) lets go and takes it back in the same task: its
+        // stream keeps running instead of closing and opening a new track
+        clearTimeout(source.closing ?? undefined)
+        source.closing = setTimeout(() => {
+            source.closing = null
+            if (source.uses.view + source.uses.preview > 0 || this.#sources.get(topic.key) !== source) {
+                return
+            }
+            source.stop()
+            source.element?.pause()
+            if (source.element) {
+                source.element.srcObject = null
+            }
+            this.#sources.delete(topic.key)
+        }, 0)
     }
 }
 

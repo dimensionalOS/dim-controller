@@ -38,6 +38,10 @@ function fakeConnection({ refuseUpdates = false } = {}) {
 const camera = { key: "dimos/color_image/sensor_msgs.Image", name: "/color_image", type: "sensor_msgs.Image" }
 const preset = (id: string) => QUALITY_PRESETS.find((preset) => preset.id === id)!.options
 
+
+/** the end of the task a release happened in: when a stream let go of really closes (core/video.ts) */
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
 Deno.test("a color camera subscribes with the viewer's preset; changing it updates the running subscription and is remembered", async () => {
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
@@ -69,6 +73,7 @@ Deno.test("a color camera subscribes with the viewer's preset; changing it updat
     assertEquals(subscriptions[1].options, { delivery: "latest", bandwidthPriority: SIDE, encoding: "dimos_lcm_image", ...preset("latency") })
     sources.setQuality(camera, "quality")
     sources.release(camera)
+    await settled()
     assertEquals(subscriptions.every((entry) => !entry.open), true)
     // the next viewer session starts on the saved preset
     const again = new VideoSources(connection)
@@ -138,7 +143,7 @@ Deno.test("an H.264/H.265 camera (foxglove_msgs.CompressedVideo) is a color came
 // closing it switches back; the last user going stops it.
 const depthCamera = { key: "dimos/depth_image/sensor_msgs.Image", name: "/depth_image", type: "sensor_msgs.Image" }
 
-Deno.test("cameras in 3D: alone, the 3D view subscribes small and slow", () => {
+Deno.test("cameras in 3D: alone, the 3D view subscribes small and slow", async () => {
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -147,6 +152,7 @@ Deno.test("cameras in 3D: alone, the 3D view subscribes small and slow", () => {
     assertEquals(subscriptions[0].options, { delivery: "latest", bandwidthPriority: SIDE, ...PREVIEW_OPTIONS, encoding: "dimos_lcm_image" })
     assertEquals(subscriptions[0].options.maxHz! <= 5, true)
     sources.release(camera, "preview")
+    await settled()
     assertEquals(subscriptions[0].open, false, "setting off or the 3D view collapsed: the preview is dropped")
 })
 
@@ -168,6 +174,7 @@ Deno.test("cameras in 3D: a panel opening shares the 3D view's subscription at i
     assertEquals(subscriptions[1].options, { delivery: "latest", bandwidthPriority: SIDE, ...preset("latency"), encoding: "dimos_lcm_image" })
     // the panel collapses: back to the preview on the same subscription
     sources.release(camera, "view")
+    await settled()
     await Promise.resolve()
     assertEquals(subscriptions.length, 2)
     assertEquals(subscriptions[1].open, true)
@@ -177,6 +184,7 @@ Deno.test("cameras in 3D: a panel opening shares the 3D view's subscription at i
     await Promise.resolve()
     assertEquals(subscriptions[1].options, { delivery: "latest", bandwidthPriority: SIDE, ...PREVIEW_OPTIONS, encoding: "dimos_lcm_image" })
     sources.release(camera, "preview")
+    await settled()
     assertEquals(subscriptions[1].open, false)
 })
 
@@ -187,14 +195,17 @@ Deno.test("cameras in 3D: a panel already open keeps its stream when the 3D view
     sources.acquire(camera, "view")
     sources.acquire(camera, "preview")
     sources.release(camera, "preview")
+    await settled()
     await Promise.resolve()
     assertEquals(subscriptions.length, 1)
     assertEquals(subscriptions[0].updates, [], "the panel's stream never changes for the 3D view")
     assertEquals(subscriptions[0].open, true)
     // a release by a user that holds none changes nothing
     sources.release(camera, "preview")
+    await settled()
     assertEquals(subscriptions[0].open, true)
     sources.release(camera, "view")
+    await settled()
     assertEquals(subscriptions[0].open, false)
 })
 
@@ -229,7 +240,7 @@ Deno.test("panelStreams: a camera panel holds its stream only while on screen in
 })
 
 // what a camera panel does as it's minimized and shown again: its stream and its quality hook each hold a "view" use
-Deno.test("minimizing a camera panel unsubscribes it; showing it subscribes again", () => {
+Deno.test("minimizing a camera panel unsubscribes it; showing it subscribes again", async () => {
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -237,7 +248,9 @@ Deno.test("minimizing a camera panel unsubscribes it; showing it subscribes agai
     sources.acquire(camera, "view")
     assertEquals(subscriptions.filter((entry) => entry.open).length, 1)
     sources.release(camera, "view")
+    await settled()
     sources.release(camera, "view")
+    await settled()
     assertEquals(subscriptions.filter((entry) => entry.open).length, 0, "minimized: nothing left for the gateway to send")
     sources.acquire(camera, "view")
     assertEquals(subscriptions.filter((entry) => entry.open).length, 1, "shown: one subscription again")
@@ -252,17 +265,21 @@ Deno.test("minimizing a camera panel leaves the 3D view's projection of it subsc
     sources.acquire(camera, "view")
     sources.acquire(camera, "view")
     sources.release(camera, "view")
+    await settled()
     sources.release(camera, "view")
+    await settled()
     await Promise.resolve()
     const open = subscriptions.filter((entry) => entry.open)
     assertEquals(open.length, 1, "the 3D view's texture keeps its stream")
     assertEquals(open[0].options, { delivery: "latest", bandwidthPriority: SIDE, ...PREVIEW_OPTIONS, encoding: "dimos_lcm_image" }, "down to the small, slow preview")
     assertEquals(sources.acquire(camera, "preview"), projection, "still the same source the texture plays")
     sources.release(camera, "preview")
+    await settled()
     // the 3D view leaving doesn't touch a shown panel's stream
     sources.acquire(camera, "view")
     await Promise.resolve()
     sources.release(camera, "preview")
+    await settled()
     assertEquals(subscriptions.filter((entry) => entry.open).length, 1)
     assertEquals(subscriptions.filter((entry) => entry.open)[0].options, { delivery: "latest", bandwidthPriority: SIDE, encoding: "dimos_lcm_image" })
 })
@@ -281,4 +298,17 @@ Deno.test("a source's frame_id comes off its images' message header; null when t
     subscriptions[0].onMessage(message({ frameId: "camera_optical" }))
     assertEquals(source.frame.get().frameId, "camera_optical")
     assertEquals(changes, 1, "set only when it changes, not every frame")
+})
+
+Deno.test("a camera letting go of its stream and taking it back in the same task (a move main ⇄ mini) keeps the running subscription", async () => {
+    const { connection, subscriptions } = fakeConnection()
+    const sources = new VideoSources(connection)
+    sources.acquire(camera)
+    sources.release(camera)
+    sources.acquire(camera)
+    await settled()
+    assertEquals(subscriptions.map((entry) => entry.open), [true], "no close, no second subscription")
+    sources.release(camera)
+    await settled()
+    assertEquals(subscriptions.map((entry) => entry.open), [false], "let go for good: it closes")
 })
