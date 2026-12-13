@@ -1526,15 +1526,15 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 @media (prefers-reduced-motion: reduce) { .mini-diamond, .mini-view, .app.mobile .lv-panel.mini, .mini-controls { animation: none; transition: none; } }
 
 /* ── a phone's RPC buttons (ui/RpcShortcuts.tsx): the pressed ones listed under the wheel, and the ones placed anywhere ── */
-/* 4.5 buttons tall: a half button at the bottom says there are more */
-.drive-hud.mobile .rpc-list { flex: 0 1 auto; min-height: 0; max-height: calc(4.5 * 27px + 4 * 5px + 4px); width: 100%; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; overscroll-behavior: contain;
+/* 3.5 buttons tall (a half button at the bottom says there are more), spaced so a tap can't land on the neighbour */
+.drive-hud.mobile .rpc-list { flex: 0 1 auto; min-height: 0; max-height: calc(3.5 * 32px + 3 * 12px + 4px); width: 100%; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain;
     touch-action: pan-y; scrollbar-width: none; padding: 2px 4px; box-sizing: border-box; }
 .drive-hud.mobile .rpc-list::-webkit-scrollbar { display: none; }
 /* faded only at an end with more to scroll to */
 .rpc-list.more-above { -webkit-mask-image: linear-gradient(transparent, #000 22px); mask-image: linear-gradient(transparent, #000 22px); } /* theme-ok: a mask's opacity, not a colour */
 .rpc-list.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); } /* theme-ok: a mask's opacity, not a colour */
 .rpc-list.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); } /* theme-ok: a mask's opacity, not a colour */
-.rpc-chip { flex: none; display: flex; align-items: center; gap: 6px; min-height: 27px; box-sizing: border-box; padding: 4px 9px; border: 1px solid color-mix(in srgb, var(--dimos-desktop--line--strong) 85%, transparent); border-radius: 8px; cursor: pointer; text-align: left;
+.rpc-chip { flex: none; display: flex; align-items: center; gap: 6px; min-height: 32px; box-sizing: border-box; padding: 4px 9px; border: 1px solid color-mix(in srgb, var(--dimos-desktop--line--strong) 85%, transparent); border-radius: 8px; cursor: pointer; text-align: left;
     font: 600 11px/1.15 var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); touch-action: pan-y; -webkit-tap-highlight-color: transparent;
     background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent); transition: background 0.15s, opacity 0.15s; }
 .rpc-chip:active { background: var(--dimos-desktop--tint--bg--accent, var(--dimos-desktop--overlay--card)); }
