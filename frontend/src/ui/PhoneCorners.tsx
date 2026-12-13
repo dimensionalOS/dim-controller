@@ -195,12 +195,17 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
     // the drag in progress: where it started, the row it's on (fractional), the last two samples for the flick's speed
     const drag = useRef<{ pointer: number; startY: number; startIndex: number; position: number; moved: boolean; samples: { y: number; time: number }[] } | null>(null)
     const rowHeight = () => (rows.current?.firstElementChild as HTMLElement | null)?.offsetHeight || 1
+    const lit = useRef(-1)
     const place = (position: number) => {
         rows.current?.style.setProperty("--wheel-position", String(position))
-        // the row in the middle lights up as the rows move; the view itself changes only when the drag ends
+        // the row in the middle lights up as the rows move (touched only when it changes: a class change repaints the
+        // faded wheel, a move alone doesn't); the view itself changes only when the drag ends
         const middle = Math.round(position)
-        for (const [index, row] of [...(rows.current?.children ?? [])].entries()) {
-            row.classList.toggle("on", index === middle)
+        if (middle !== lit.current) {
+            lit.current = middle
+            for (const [index, row] of [...(rows.current?.children ?? [])].entries()) {
+                row.classList.toggle("on", index === middle)
+            }
         }
     }
     // not dragging: the rows sit on the shown view (a menu pick or a panel opened elsewhere moves them too)

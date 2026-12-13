@@ -668,7 +668,7 @@ h3.dr-h3.first { margin-top: 4px; }
 .view-wheel:focus-visible, .view-wheel.open { border-color: var(--dimos-desktop--primary--fg--accent); }
 .view-wheel::after { content: ""; position: absolute; left: 0; right: 0; top: var(--wheel-row); height: var(--wheel-row); box-sizing: border-box; pointer-events: none;
     border-block: 1px solid var(--dimos-desktop--primary--fg--accent); }
-.view-wheel-rows { position: absolute; left: 0; right: 0; top: 0; transform: translateY(calc((1 - var(--wheel-position, 0)) * var(--wheel-row))); transition: transform 0.2s ease-out; }
+.view-wheel-rows { position: absolute; left: 0; right: 0; top: 0; will-change: transform; transform: translateY(calc((1 - var(--wheel-position, 0)) * var(--wheel-row))); transition: transform 0.2s ease-out; }
 /* while a finger holds it the rows follow it exactly */
 .view-wheel.dragging .view-wheel-rows { transition: none; }
 .view-wheel-row { height: var(--wheel-row); display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 4px; opacity: 0.45;
@@ -1699,7 +1699,7 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
     border-radius: var(--dimos-desktop--effect--radius-sm, 4px); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 75%, transparent); }
 @media not all and (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .clip-that-button { position: absolute; z-index: 1; top: calc(4px + 44px); width: calc(var(--hud-top-button) * 0.66);
-        right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) * 0.33); }
+        right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); } /* its right edge on FAST's */
 }
 @media (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .clip-that-button { flex: 0 0 auto; order: 2; }
@@ -1709,3 +1709,12 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
     .app .drive-hud.mobile > .hud-speed.left { left: auto; right: calc(50% + var(--hud-center) / 2 + 10px); width: auto; padding: 0; justify-content: flex-end; }
     .app .drive-hud.mobile > .hud-speed.right { right: auto; left: calc(50% + var(--hud-center) / 2 + 10px); width: auto; padding: 0; justify-content: flex-start; }
 }
+/* on its side: FAST, STOP, Clip that in one row, all the same height */
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .boost-button { order: 0; height: 44px; }
+    .app .drive-hud.mobile .stop-button { order: 1; height: 44px; }
+    .app .drive-hud.mobile .clip-that-button.dr-btn { order: 2; flex: 1 1 0; height: 44px; margin-top: 0; }
+    .hud-center > .hud-note { order: 3; }
+}
+/* a dial's number on a dark backing, so it reads over any camera picture */
+.speed-dial-value { padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 72%, transparent); }
