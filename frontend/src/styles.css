@@ -1527,7 +1527,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 
 /* ── a phone's RPC buttons (ui/RpcShortcuts.tsx): the pressed ones listed under the wheel, and the ones placed anywhere ── */
 /* 3.5 buttons tall (a half button at the bottom says there are more), spaced so a tap can't land on the neighbour */
-.drive-hud.mobile .rpc-list { flex: 0 1 auto; min-height: 0; max-height: calc(3.5 * 32px + 3 * 12px + 4px); width: 100%; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain;
+.drive-hud.mobile .rpc-list { flex: 0 1 auto; min-height: 0; max-height: calc(3.9 * 32px + 3 * 12px + 4px); flex-shrink: 0; width: 100%; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; overscroll-behavior: contain;
     touch-action: pan-y; scrollbar-width: none; padding: 2px 4px; box-sizing: border-box; }
 .drive-hud.mobile .rpc-list::-webkit-scrollbar { display: none; }
 /* faded only at an end with more to scroll to */
@@ -1723,8 +1723,8 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 @media (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .hud-center > .hud-note { order: -1; }
 }
-/* while a phone drives, everything but Clip that fades back so the camera shows through; STOP stays easy to find */
-.app.mobile :is(.phone-corners, .hud-speed, .hud-panel-wheel, .mini-view, .mini-diamond, .lv-panel.mini, .boost-button, .dr-thumbstick-base, .dr-thumbstick-label) { transition: opacity 0.3s; }
-.app.mobile:has(.drive-hud.mobile.moving) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .mini-view, .mini-diamond, .lv-panel.mini) { opacity: 0.15; }
+/* while a phone drives, everything but Clip that and the mini view fades back so the camera shows through; STOP stays easy to find */
+.app.mobile :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed, .boost-button, .dr-thumbstick-base, .dr-thumbstick-label) { transition: opacity 0.3s; }
+.app.mobile:has(.drive-hud.mobile.moving) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed) { opacity: 0.15; }
 .app.mobile:has(.drive-hud.mobile.moving) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
 .app.mobile:has(.drive-hud.mobile.moving) .stop-button { opacity: 0.7; }
