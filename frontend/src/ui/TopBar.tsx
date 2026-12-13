@@ -11,6 +11,7 @@ import { Icon } from "./icons.tsx"
 import { BatteryChips, GamepadChip, LinkChip, StatusChips } from "./BarChips.tsx"
 import { RecordControl } from "./RecordControl.tsx"
 import { GoToNamed } from "./GoToNamed.tsx"
+import { ClipThatButton } from "./ClipThat.tsx"
 import { DisengagedBanner } from "./DriveHud.tsx"
 import type { WorkspaceApi } from "./Workspace.tsx"
 import { openSettingsDrawer, settingsDrawer, useShown } from "./SettingsDrawer.tsx"
@@ -29,6 +30,7 @@ export function TopBar({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
                     <Kbd className="lv-kbd">Space</Kbd>
                 </Button>
                 <GoToNamed app={app} />
+                <ClipThatButton app={app} />
                 <GamepadChip />
             </div>
             <div className="main-bar-middle"><LinkChip app={app} /></div>

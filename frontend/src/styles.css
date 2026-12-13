@@ -1692,3 +1692,15 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .page-crash-reason { max-width: 32em; color: var(--dimos-desktop--primary--fg--muted); font: 12px var(--dimos-desktop--font--mono); overflow-wrap: anywhere; }
 .page-crash-reload { margin-top: 6px; padding: 10px 22px; border-radius: 999px; border: 1px solid var(--dimos-desktop--primary--fg--accent); cursor: pointer;
     background: transparent; color: var(--dimos-desktop--primary--fg--accent); font: 600 14px var(--dimos-desktop--font--body); }
+/* "Clip that" (ui/ClipThat.tsx): a small rectangular button; on a phone just under FAST, its top edge touching FAST's bottom */
+.clip-that-button.sent { color: var(--dimos-desktop--primary--fg--ok); }
+.clip-that-button.failed { color: var(--dimos-desktop--primary--fg--danger); }
+.drive-hud.mobile .clip-that-button.dr-btn { pointer-events: auto; height: 24px; padding: 0 10px; white-space: nowrap; font: 600 10.5px var(--dimos-desktop--font--body); letter-spacing: 0.06em;
+    border-radius: var(--dimos-desktop--effect--radius-sm, 4px); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 75%, transparent); }
+@media not all and (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .clip-that-button { position: absolute; z-index: 1; top: calc(4px + 44px); width: calc(var(--hud-top-button) * 0.66);
+        right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) * 0.33); }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .clip-that-button { flex: 0 0 auto; order: 2; }
+}

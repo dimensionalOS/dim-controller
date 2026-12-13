@@ -20,6 +20,7 @@ import { MaxLatencyInput } from "./DrivePanel.tsx"
 import { panelWheelSlot } from "./PhoneCorners.tsx"
 import { RpcList } from "./RpcShortcuts.tsx"
 import { SpeedDial } from "./SpeedDial.tsx"
+import { ClipThatButton } from "./ClipThat.tsx"
 
 /** Driving disengaged by the link watch: why, and Reconnect (the only way to drive again). */
 export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
@@ -132,6 +133,7 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                         STOP
                     </Button>
                     <Button className="boost-button" pressed={state.boost} onClick={() => drive.setBoost(!state.boost)}>{state.boost ? "FAST ON" : "FAST"}</Button>
+                    <ClipThatButton app={app} />
                 </div>
                 <ThumbStick
                     className="stick-zone right"
