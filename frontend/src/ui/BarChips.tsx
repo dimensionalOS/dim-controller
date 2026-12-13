@@ -32,7 +32,8 @@ export function BatteryChips() {
     }, [])
     return (
         <>
-            {batteryChips(readings, now).map((chip) => {
+            {batteryChips(readings, now).map((chip, index, chips) => {
+                const name = shortBatteryNames(chips.map((each) => each.label))[index]
                 const fill = chip.percent === null ? 0 : (Math.max(chip.percent, 4) / 100) * 15
                 return (
                     <span key={chip.topic} className={`bar-chip bar-battery battery-${chip.tone} ${chip.tone === "ok" ? "quiet" : ""}`} title={chip.detail} data-testid="bar-battery" data-battery={chip.label} aria-label={`${chip.label} ${chip.text}${chip.charging ? ", charging" : ""}`}>
@@ -42,13 +43,46 @@ export function BatteryChips() {
                             <rect className="battery-fill" x="3" y="3" width={fill} height="7" rx="1" />
                             {chip.charging && <path className="battery-bolt" d="M11.5 1.5 7.5 7h3l-1 4.5 4-5.5h-3z" />}
                         </svg>
-                        <span className="battery-name">{chip.label}</span>
+                        {name && <span className="battery-name">{name}</span>}
                         <span className="bar-value">{chip.text}</span>
                     </span>
                 )
             })}
         </>
     )
+}
+
+const SEPARATOR = /[_\-./\s]/
+/** The batteries' names without the part they all share, whichever of the common start or end is longer, cut at a word
+ * boundary (battery_left, battery_right → left, right; battery_1, battery_10 → 1, 10). One battery gets no name. */
+export function shortBatteryNames(names: string[]): string[] {
+    if (names.length < 2) {
+        return names.map(() => "")
+    }
+    const shared = (texts: string[]) => {
+        let length = 0
+        while (length < texts[0].length && texts.every((text) => text[length] === texts[0][length])) {
+            length += 1
+        }
+        return texts[0].slice(0, length)
+    }
+    // keep a shared part only up to its last word boundary (a separator, else the start of a capitalised word)
+    const toBoundary = (part: string, reversed: boolean) => {
+        for (let index = part.length; index > 0; index--) {
+            const capital = reversed ? /[A-Z]/.test(part[index - 1]) : index < part.length && /[A-Z]/.test(part[index])
+            if (SEPARATOR.test(part[index - 1]) || capital) {
+                return index
+            }
+        }
+        return 0
+    }
+    const reverse = (text: string) => [...text].reverse().join("")
+    const start = toBoundary(shared(names), false)
+    const end = toBoundary(shared(names.map(reverse)), true)
+    return names.map((name) => {
+        const short = start >= end ? name.slice(start) : name.slice(0, name.length - end)
+        return short.replace(/^[_\-./\s]+|[_\-./\s]+$/g, "") || name
+    })
 }
 
 /** CPU busy at or over this (percent of all cores) shows the CPU chip */

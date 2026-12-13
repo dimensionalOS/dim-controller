@@ -634,7 +634,7 @@ h3.dr-h3.first { margin-top: 4px; }
     .drive-hud.mobile { --hud-top-button: min(calc((100% - var(--hud-center)) / 2 - 16px), 150px); }
     /* the column between the sticks, the wheel at its top and the readout under it, stays clear of the top row (STOP, FAST, the disengaged pill: 44px) and the speeds' (34px) */
     .drive-hud.mobile > .hud-center { position: static; justify-content: flex-start; gap: 6px; padding: calc(44px + 8px) 0 calc(34px + 8px); }
-    .drive-hud.mobile > .hud-speed { top: auto; bottom: 4px; }
+    .drive-hud.mobile > .hud-speed { top: auto; bottom: 16px; }
     .app .drive-hud.mobile :is(.stop-button, .boost-button) { position: absolute; top: 4px; z-index: 1; width: var(--hud-top-button); height: 44px; }
     .app .drive-hud.mobile .stop-button { left: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
     .app .drive-hud.mobile .boost-button { right: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
@@ -642,6 +642,14 @@ h3.dr-h3.first { margin-top: 4px; }
     .drive-hud.mobile > .drive-halt-pill { top: 4px; width: calc(var(--hud-center) - 8px); max-width: none; height: 44px; padding: 0 6px;
         border-radius: var(--dimos-desktop--effect--radius-md, 8px); white-space: normal; line-height: 1.15; font-size: 11px; }
 }
+/* a phone's speed controls stay faint, out of the way, and come up while a finger is on them */
+.drive-hud.mobile > .hud-speed { opacity: 0.4; transition: opacity 0.2s; }
+.drive-hud.mobile > .hud-speed:has(:active), .drive-hud.mobile > .hud-speed:hover { opacity: 1; transition-duration: 0.05s; }
+@media (prefers-reduced-motion: reduce) { .drive-hud.mobile > .hud-speed { transition: none; } }
+/* a phone's speed control: one rounded pill, the − and + inside it without boxes */
+.drive-hud.mobile .speed-stepper { border-radius: 999px; overflow: hidden; padding: 0 4px; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent);
+    border: 1px solid color-mix(in srgb, var(--dimos-desktop--line--strong) 60%, transparent); }
+.drive-hud.mobile .speed-stepper .dr-btn { border: 0; background: transparent; box-shadow: none; }
 .hud-panel-wheel { display: flex; width: 100%; }
 .hud-panel-wheel:empty { display: none; }
 /* the rows slide under a fixed window (the middle row is the shown view); --wheel-position is the row in the window */
@@ -649,6 +657,8 @@ h3.dr-h3.first { margin-top: 4px; }
     touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab;
     border: 1px solid var(--dimos-desktop--line--strong); border-radius: var(--dimos-desktop--effect--radius-md, 8px);
     background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 80%, transparent); }
+/* no edge above or below: the rows (and the wheel's sides and card) fade out toward the top and bottom, like a drum turning away */
+.view-wheel { border-block: 0; -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
 .view-wheel.dragging { cursor: grabbing; }
 .view-wheel:focus-visible, .view-wheel.open { border-color: var(--dimos-desktop--primary--fg--accent); }
 .view-wheel::after { content: ""; position: absolute; left: 0; right: 0; top: var(--wheel-row); height: var(--wheel-row); box-sizing: border-box; pointer-events: none;
@@ -698,6 +708,13 @@ h3.dr-h3.first { margin-top: 4px; }
     .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: calc(env(safe-area-inset-bottom) + 6px); min-height: 24px; max-width: var(--phone-center);
         padding: 0 10px; font-size: 11px; box-shadow: none; }
     .drive-hud.mobile.halted .hud-note { visibility: hidden; }
+    /* the panel wheel over the right stick, above its speed; the main view runs under the see-through top row */
+    .drive-hud.mobile > .hud-center { position: static; }
+    .drive-hud.mobile .hud-panel-wheel { position: absolute; right: calc((100% - var(--hud-center)) / 4 - 80px); bottom: calc(var(--stick) + 16px + 46px + 28px); width: 160px; pointer-events: auto; }
+    /* each stick's speed under it, its name just over it */
+    .drive-hud.mobile > .stick-zone { margin-bottom: 46px; }
+    .drive-hud.mobile > .hud-speed { bottom: calc(env(safe-area-inset-bottom) + 14px); }
+    .drive-hud.mobile .dr-thumbstick-label { bottom: calc(100% + 4px); }
     /* joint control on: the joint tabs open as a sheet over the right stick from their tab (top middle of the view), so the
        view stays clear; while it's open the turn stick gives way to it */
     .mobile .joint-sheet-tab { display: inline-flex; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; align-items: center; gap: 5px;
@@ -934,6 +951,20 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .phone-corners { flex-wrap: wrap; }
 .corner-chips { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-start; pointer-events: none; }
 .corner-chips:empty { display: none; }
+/* the batteries first, TF (the flakiest) last; a battery's number always whole */
+.corner-chips .bar-battery { order: -1; }
+.corner-chips [data-testid="bar-tf"] { order: 1; }
+.bar-battery .bar-value { min-width: 4ch; max-width: none; overflow: visible; text-overflow: clip; text-align: right; font-variant-numeric: tabular-nums; }
+/* a portrait phone: the chips in a grid of even columns, each chip as wide as its column, so they line up */
+@media not all and (orientation: landscape) and (max-height: 520px) {
+    .corner-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+    .corner-chips > * { min-width: 0; }
+    .corner-chips .bar-chip { justify-content: center; overflow: hidden; }
+    .corner-chips .battery-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* the panel list down between the sticks leaves the top row to the buttons: Search and Go to on the left, Record and Settings on the right */
+    .phone-corners.wheeled > [data-testid="open-palette"] { order: -2; }
+    .phone-corners.wheeled > .go-to-named { order: -1; }
+}
 .corner-chips > * { pointer-events: auto; }
 .corner-chips .bar-chip { height: 30px; padding: 0 7px; background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 88%, transparent); }
 .corner-chips .bar-value { max-width: 110px; }

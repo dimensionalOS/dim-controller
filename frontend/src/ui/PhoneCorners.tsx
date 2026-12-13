@@ -20,18 +20,17 @@ import { addCameraPanel, cameraLayout, cameraPanels, showCameraTopic } from "./C
 import { cameraTabs } from "../core/cameraChoice.ts"
 import { addPlot } from "./PlotPanel.tsx"
 import { Store, useStore } from "../core/store.ts"
-import { usePhoneLandscape } from "./useMobile.ts"
 
 /** Where a portrait phone's panel list goes instead of the corner: the column between the thumb sticks (ui/DriveHud.tsx sets it while it's shown). */
 export const panelWheelSlot = new Store<{ element: HTMLElement | null }>({ element: null })
 
 export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     const shown = phonePanel(api.arrangement)
-    const landscape = usePhoneLandscape()
     const slot = useStore(panelWheelSlot).element
     return (
-        <div className="phone-corners" data-testid="phone-corners">
-            {slot && !landscape ? createPortal(<PanelList app={app} api={api} wheel />, slot) : <PanelList app={app} api={api} />}
+        // the panel list in the wheel (between the sticks, or over the right one on its side) leaves the top row to the buttons
+        <div className={`phone-corners${slot ? " wheeled" : ""}`} data-testid="phone-corners">
+            {slot ? createPortal(<PanelList app={app} api={api} wheel />, slot) : <PanelList app={app} api={api} />}
             <div className="corner-chips"><BarChips app={app} api={api} /></div>
             <RecordControl app={app} />
             <GoToNamed app={app} className="corner-button" />
@@ -166,17 +165,22 @@ const TAP_SLOP_ROWS = 0.25
 
 /**
  * The panel list as a wheel: the shown view in the middle row, its neighbours above and below. A drag moves the rows
- * with the finger and shows each view as it reaches the middle; on release it snaps to the nearest row, a flick
- * coasting on first. A tap opens the same menu as the corner button.
+ * with the finger, lighting the row in the middle, but shows nothing new until it ends: on release it snaps to the
+ * nearest row (a flick coasting on first) and shows that view. A tap opens the same menu as the corner button.
  */
 function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOption[]; open: boolean; title: string; anchor: RefObject<HTMLElement | null>; onTap: () => void }) {
     const rows = useRef<HTMLDivElement>(null)
     const shownIndex = Math.max(0, options.findIndex((option) => option.on))
     // the drag in progress: where it started, the row it's on (fractional), the last two samples for the flick's speed
-    const drag = useRef<{ pointer: number; startY: number; startIndex: number; position: number; moved: boolean; chosen: number; samples: { y: number; time: number }[] } | null>(null)
+    const drag = useRef<{ pointer: number; startY: number; startIndex: number; position: number; moved: boolean; samples: { y: number; time: number }[] } | null>(null)
     const rowHeight = () => (rows.current?.firstElementChild as HTMLElement | null)?.offsetHeight || 1
     const place = (position: number) => {
         rows.current?.style.setProperty("--wheel-position", String(position))
+        // the row in the middle lights up as the rows move; the view itself changes only when the drag ends
+        const middle = Math.round(position)
+        for (const [index, row] of [...(rows.current?.children ?? [])].entries()) {
+            row.classList.toggle("on", index === middle)
+        }
     }
     // not dragging: the rows sit on the shown view (a menu pick or a panel opened elsewhere moves them too)
     useEffect(() => {
@@ -186,9 +190,6 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
     }, [shownIndex, options.length])
     const clamp = (position: number) => Math.min(options.length - 1, Math.max(0, position))
     const choose = (index: number) => {
-        if (drag.current) {
-            drag.current.chosen = index
-        }
         if (!options[index]?.on) {
             options[index]?.choose()
         }
@@ -212,7 +213,7 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
             }}
             onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId)
-                drag.current = { pointer: event.pointerId, startY: event.clientY, startIndex: shownIndex, position: shownIndex, moved: false, chosen: shownIndex, samples: [{ y: event.clientY, time: event.timeStamp }] }
+                drag.current = { pointer: event.pointerId, startY: event.clientY, startIndex: shownIndex, position: shownIndex, moved: false, samples: [{ y: event.clientY, time: event.timeStamp }] }
                 event.currentTarget.classList.add("dragging")
             }}
             onPointerMove={(event) => {
@@ -228,10 +229,6 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
                 state.position = clamp(state.startIndex + rowsMoved)
                 state.samples = [state.samples[state.samples.length - 1], { y: event.clientY, time: event.timeStamp }]
                 place(state.position)
-                const nearest = Math.round(state.position)
-                if (nearest !== state.chosen) {
-                    choose(nearest)
-                }
             }}
             onPointerUp={(event) => {
                 const state = drag.current

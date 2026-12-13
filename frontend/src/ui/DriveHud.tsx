@@ -106,9 +106,12 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                 <div className="hud-center">
                     {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
                     <div className="hud-panel-wheel" ref={holdPanelWheel} />
-                    <Badge className="hud-note" data-testid="drive-readout">
-                        {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
-                    </Badge>
+                    {/* the readout only while something drives (a command, or a velocity that isn't all zeros) */}
+                    {(command || [...state.twist.linear, ...state.twist.angular].some((value) => value !== 0)) && (
+                        <Badge className="hud-note" data-testid="drive-readout">
+                            {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
+                        </Badge>
+                    )}
                     <Button
                         className="stop-button"
                         data-testid="stop-button"

@@ -264,8 +264,8 @@ function measureFrame(mobile: boolean): Frame {
         // a phone: the page sits between what covers its sides (styles.css --side-left / right)
         width: document.querySelector(".app")?.getBoundingClientRect().width ?? innerWidth,
         height,
-        // a phone: the panels start below its corner buttons; desktop: at the top, down to the bar along the bottom
-        top: mobile ? document.querySelector(".phone-corners")?.getBoundingClientRect().bottom ?? 0 : 0,
+        // a phone: the panels start below its corner buttons (on its side they run under them, which are see-through there); desktop: at the top, down to the bar along the bottom
+        top: mobile && !underSticks ? document.querySelector(".phone-corners")?.getBoundingClientRect().bottom ?? 0 : 0,
         bottom: dock ?? (!mobile ? document.querySelector(".main-bar")?.getBoundingClientRect().top : undefined) ?? height - px("--dim-inset-bottom", 0),
         mobile,
         gap: px("--lv-panel-gap", 0),
