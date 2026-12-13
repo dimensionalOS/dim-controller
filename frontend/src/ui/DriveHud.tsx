@@ -8,7 +8,7 @@ import { profileAxes } from "../core/gamepad.ts"
 import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import type { Axis } from "../profile/types.ts"
-import { Badge, Button, Card, releaseAllThumbSticks, TextInput, ThumbStick } from "dimos-react"
+import { Button, Card, releaseAllThumbSticks, TextInput, ThumbStick } from "dimos-react"
 import { shapeStick, smoothToward } from "dimos-react"
 import { sticksJoy } from "../core/joy.ts"
 import type { DriveHalt } from "../core/drive.ts"
@@ -76,8 +76,6 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
     const drive = app.drive
     const state = useStore(drive.state)
     const { strafe: usesStrafe, vertical: usesVertical } = profileAxes(app.profile)
-    const command = state.command
-    const velocity = (linear: number[], angular: number[]) => velocityText(linear, angular, usesStrafe, usesVertical)
     // both thumbs as one Joy (core/joy.ts: a pad's four axes); a let-go stick reports 0, 0, so the rest goes out too
     const thumbs = useRef({ left: { x: 0, y: 0 }, right: { x: 0, y: 0 } })
     const thumbJoy = (side: "left" | "right", x: number, y: number) => {
@@ -111,12 +109,6 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                     <div className="hud-panel-wheel" ref={holdPanelWheel} />
                     {/* the RPC buttons pressed on this device, under the wheel (ui/RpcShortcuts.tsx) */}
                     <RpcList />
-                    {/* the readout only while something drives (a command, or a velocity that isn't all zeros) */}
-                    {(command || [...state.twist.linear, ...state.twist.angular].some((value) => value !== 0)) && (
-                        <Badge className="hud-note" data-testid="drive-readout">
-                            {command ? `${command.dryRun ? "dry run" : command.source} · ${velocity(command.linear, command.angular)}` : velocity(state.twist.linear, state.twist.angular)}
-                        </Badge>
-                    )}
                     <Button
                         className="stop-button"
                         data-testid="stop-button"
