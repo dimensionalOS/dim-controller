@@ -1718,3 +1718,12 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 }
 /* a dial's number on a dark backing, so it reads over any camera picture */
 .speed-dial-value { padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 72%, transparent); }
+/* on its side, the live speed readout sits above FAST · STOP · Clip that */
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .hud-center > .hud-note { order: -1; }
+}
+/* while a phone drives, everything but Clip that fades back so the camera shows through; STOP stays easy to find */
+.app.mobile :is(.phone-corners, .hud-speed, .hud-panel-wheel, .mini-view, .mini-diamond, .lv-panel.mini, .boost-button, .dr-thumbstick-base, .dr-thumbstick-label) { transition: opacity 0.3s; }
+.app.mobile:has(.drive-hud.mobile.moving) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .mini-view, .mini-diamond, .lv-panel.mini) { opacity: 0.15; }
+.app.mobile:has(.drive-hud.mobile.moving) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
+.app.mobile:has(.drive-hud.mobile.moving) .stop-button { opacity: 0.7; }
