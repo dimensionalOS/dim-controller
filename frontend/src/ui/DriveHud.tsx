@@ -16,9 +16,10 @@ import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { popoverPosition } from "./panelDrag.ts"
 import { Icon } from "./icons.tsx"
-import { DrivingSpeed, MaxLatencyInput, TurningSpeed } from "./DrivePanel.tsx"
+import { MaxLatencyInput } from "./DrivePanel.tsx"
 import { panelWheelSlot } from "./PhoneCorners.tsx"
 import { RpcList } from "./RpcShortcuts.tsx"
+import { SpeedDial } from "./SpeedDial.tsx"
 
 /** Driving disengaged by the link watch: why, and Reconnect (the only way to drive again). */
 export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
@@ -102,8 +103,8 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                 {/* disengaged: the pill sits between STOP and FAST on a portrait phone, a slim chip under STOP on its side; the
                     speeds always stay (styles.css) */}
                 {state.halt && <DisengagedPill app={app} halt={state.halt} />}
-                <div className="hud-speed left" data-testid="hud-driving-speed"><DrivingSpeed app={app} /></div>
-                <div className="hud-speed right" data-testid="hud-turning-speed"><TurningSpeed app={app} /></div>
+                <div className="hud-speed left" data-testid="hud-driving-speed"><SpeedDial app={app} kind="drive" /></div>
+                <div className="hud-speed right" data-testid="hud-turning-speed"><SpeedDial app={app} kind="turn" /></div>
                 <div className="hud-center">
                     {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
                     <div className="hud-panel-wheel" ref={holdPanelWheel} />

@@ -1509,7 +1509,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 /* the panel in the mini view: rounded, lifted, no header or tools (a tap on it acts on the mini view, not the panel) */
 .app.mobile .lv-panel.mini { z-index: 16; border: 0; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); box-shadow: var(--dimos-desktop--effect--shadow-lg);
     transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; animation: mini-fade-in 0.2s ease-out; }
-.app.mobile .lv-panel.mini :is(.panel-tools, .panel-chrome, .panel-resize, .dr-scene-viewcube, .drive-hint, .stage-message) { display: none; }
+.app.mobile .lv-panel.mini :is(.panel-tools, .panel-chrome, .panel-resize, .dr-scene-viewcube, .drive-hint, .stage-message) { display: none !important; }
 .app.mobile .lv-panel.mini .scene-waiting { font-size: 11px; }
 .mini-view { position: absolute; z-index: 17; box-sizing: border-box; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); touch-action: none; cursor: grab;
     transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; -webkit-tap-highlight-color: transparent; }
@@ -1554,3 +1554,31 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
     box-shadow: 0 2px 10px color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 50%, transparent); -webkit-tap-highlight-color: transparent; animation: mini-fade-in 0.2s ease-out; }
 .rpc-placed:active { background: var(--rpc-color); }
 .rpc-placed.gone { opacity: 0.4; }
+
+/* ── a phone's speed dials (ui/SpeedDial.tsx): a knob with ticks under each stick, dragged sideways ── */
+.drive-hud.mobile > .hud-speed:has(.speed-dial.held) { opacity: 1; transition-duration: 0.05s; }
+.speed-dial { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 42px; padding: 0 10px 0 0; pointer-events: auto; touch-action: none; cursor: ew-resize;
+    user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; }
+.speed-dial-ticks { position: absolute; left: -2px; top: -2px; width: 46px; height: 46px; overflow: visible; pointer-events: none; }
+.speed-dial-ticks line { stroke: var(--dimos-desktop--primary--fg--muted); stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
+.speed-dial-ticks line.on { stroke: var(--dimos-desktop--primary--fg--accent); opacity: 1; }
+.speed-dial-knob { position: relative; flex: none; width: 30px; height: 30px; margin: 6px; border-radius: 50%; box-sizing: border-box;
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dimos-desktop--line--strong) 70%, transparent); rotate: var(--dial-angle); transition: rotate 0.08s linear; }
+.speed-dial-mark { position: absolute; left: 50%; top: 3px; width: 2px; height: 9px; margin-left: -1px; border-radius: 1px; background: var(--dimos-desktop--primary--fg--accent); }
+.speed-dial-value { font: 10.5px var(--dimos-desktop--font--mono); font-variant-numeric: tabular-nums; color: var(--dimos-desktop--primary--fg--normal); white-space: nowrap;
+    text-shadow: 0 1px 3px var(--dimos-desktop--primary--bg--page); }
+.speed-dial:focus-visible .speed-dial-knob { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--accent); }
+/* round in every skin: it's a knob */
+html[data-dr-square] .speed-dial-knob { border-radius: 50% !important; }
+/* the speed in big numbers in the middle of the screen while a dial turns (and the tap's hint), fading after */
+.speed-dial-overlay { position: absolute; left: 0; right: 0; top: 34%; z-index: 40; display: flex; justify-content: center; align-items: baseline; gap: 8px; pointer-events: none;
+    color: var(--dimos-desktop--primary--fg--normal); text-shadow: 0 2px 12px var(--dimos-desktop--primary--bg--page), 0 0 2px var(--dimos-desktop--primary--bg--page); }
+.speed-dial-overlay.value b { font: 700 64px/1 var(--dimos-desktop--font--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.speed-dial-overlay.value span { font: 600 20px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); }
+.speed-dial-overlay.hint span { padding: 8px 16px; border-radius: 999px; font: 600 15px var(--dimos-desktop--font--body); text-shadow: none;
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 75%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur); }
+.speed-dial-overlay.held { animation: mini-fade-in 0.12s ease-out; }
+.speed-dial-overlay.fading { animation: speed-dial-fade 1.2s ease-in forwards; }
+@keyframes speed-dial-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .speed-dial-knob { transition: none; } .speed-dial-overlay { animation: none !important; } }
