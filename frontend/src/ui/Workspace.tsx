@@ -6,7 +6,7 @@ import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, 
 import { persistentStore, Store, useStore } from "../core/store.ts"
 import { type PanelAction } from "./commands.ts"
 import { PHONE_LANDSCAPE } from "./useMobile.ts"
-import { miniSlot } from "./phoneLayout.ts"
+import { miniSlot, miniView } from "./phoneLayout.ts"
 import { kindOf } from "./panelCatalog.ts"
 import { startHeaderDrag, startPointerDrag } from "./panelDrag.ts"
 import { Button } from "dimos-react"
@@ -135,7 +135,11 @@ export function useWorkspace(ids: string[], mobile: boolean): WorkspaceApi {
     // on its side a phone's camera runs under the see-through top row; every other view starts below it
     const frame = useFrame(mobile, kindOf(phonePanel(arrangement) ?? "") === "camera")
     // a phone's mini view (ui/MiniView.tsx) shows one more panel, live, in its own box
-    const { slot: mini } = useStore(miniSlot)
+    const { slot: measured } = useStore(miniSlot)
+    // its box is measured after it renders; a swap that just changed what it shows puts that panel in the box now, so the
+    // panel leaving the main view is never off screen for a render (the 3D view would drop its layers, a camera its stream)
+    const { id: miniId } = useStore(miniView)
+    const mini = measured && miniId && miniId !== measured.id && miniId !== phonePanel(arrangement) && ids.includes(miniId) ? { ...measured, id: miniId } : measured
     const layout = layoutWorkspace(arrangement, frame, view, mobile ? mini : null)
 
     const normalized = (change: (current: Arrangement) => Arrangement) => arrange((current) => change(normalizeArrangement(current, ids)))
