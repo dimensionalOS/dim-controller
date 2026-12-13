@@ -20,6 +20,7 @@ import { addCameraPanel, cameraLayout, cameraPanels, showCameraTopic } from "./C
 import { cameraTabs } from "../core/cameraChoice.ts"
 import { addPlot } from "./PlotPanel.tsx"
 import { Store, useStore } from "../core/store.ts"
+import { usePhoneLandscape } from "./useMobile.ts"
 
 /** Where a portrait phone's panel list goes instead of the corner: the column between the thumb sticks (ui/DriveHud.tsx sets it while it's shown). */
 export const panelWheelSlot = new Store<{ element: HTMLElement | null }>({ element: null })
@@ -43,6 +44,9 @@ export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }
         </div>
     )
 }
+
+/** On its side a phone's main view is only a camera or the 3D view: the drive controls cover the rest (they still fit the mini view). */
+const LANDSCAPE_MAIN: PanelKind[] = ["camera", "scene"]
 
 /** the first open panel of this kind (cameras and plots can be many: the phone shows the first) */
 const firstOf = (api: WorkspaceApi, kind: PanelKind) => api.ids.find((id) => kindOf(id) === kind) ?? null
@@ -70,6 +74,7 @@ export interface ViewTarget {
 export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp; api: WorkspaceApi; wheel?: boolean; target?: ViewTarget }) {
     const [open, setOpen] = useState(false)
     const button = useRef<HTMLElement>(null)
+    const landscape = usePhoneLandscape()
     const { topics } = useStore(app.connection.status)
     useEffect(() => {
         if (!open) {
@@ -102,6 +107,12 @@ export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp;
             pick("camera")
         }
     }, [shown])
+    // turned on its side with another kind showing (Settings, opened from its own button, stays): back to a camera
+    useEffect(() => {
+        if (!target && landscape && shownKind && shownKind !== "settings" && !LANDSCAPE_MAIN.includes(shownKind)) {
+            pick("camera")
+        }
+    }, [landscape, shownKind])
     const iconOfKind = (kind: PanelKind | null) => PANEL_KINDS.find((one) => one.kind === kind)?.icon ?? "panels"
     // a camera stream goes on the camera that's showing (else the first one, else a new one)
     const panels = useStore(cameraLayout)
@@ -118,7 +129,7 @@ export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp;
     }
     const options: ViewOption[] = [
         ...(tabs.length > 1 ? tabs.map((tab) => ({ key: `camera=${tab.topic.key}`, icon: "camera", label: tab.label, title: `${tab.topic.name} (${tab.topic.type})`, on: tab.topic.key === shownKey, choose: () => pickStream(tab.topic.key) })) : []),
-        ...PANEL_KINDS.filter(({ kind }) => kind !== "camera" || tabs.length <= 1).map(({ kind, title, icon }) => ({ key: kind, icon, label: title, on: shownKind === kind, choose: () => pick(kind) })),
+        ...PANEL_KINDS.filter(({ kind }) => (kind !== "camera" || tabs.length <= 1) && (target || !landscape || LANDSCAPE_MAIN.includes(kind))).map(({ kind, title, icon }) => ({ key: kind, icon, label: title, on: shownKind === kind, choose: () => pick(kind) })),
     ]
     // the corner button's menu hangs from its edge; the wheel's is centred over it, between the sticks
     const menuPosition = () => {
