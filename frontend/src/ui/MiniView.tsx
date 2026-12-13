@@ -112,6 +112,18 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             miniView.update({ id: before.main })
         }
     }, [main, mainKey])
+    // the same the other way: the mini view's wheel turned it to the stream the main view shows, so the main view takes the
+    // stream the mini view had
+    const miniKey = keyOf(state.id)
+    const lastMiniKey = useRef(miniKey)
+    useEffect(() => {
+        const before = lastMiniKey.current
+        lastMiniKey.current = miniKey
+        if (!state.open || !main || !miniKey || miniKey === before || mainKey !== miniKey || !before || state.id === main) {
+            return
+        }
+        showCameraTopic(main, before)
+    }, [miniKey])
     // opened by itself (never closed with ×) it waits as the diamond until it has something other than the main view to show
     const showing = state.open && (state.dismissed || (!!state.id && state.id !== main && api.ids.includes(state.id)))
 
