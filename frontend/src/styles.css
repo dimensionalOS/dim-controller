@@ -1732,3 +1732,9 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 @media not all and (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .rpc-list { position: absolute; bottom: calc(100% + 8px); left: calc((100% - var(--hud-center)) / 4 - 70px); width: 140px; }
 }
+/* on its side each stick's touch zone is only as wide as the stick (and a margin), against its side: the rest of the view pans and orbits the 3D */
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile > .stick-zone { width: calc(var(--stick) + 36px); }
+    .app .drive-hud.mobile > .stick-zone.left { justify-self: start; }
+    .app .drive-hud.mobile > .stick-zone.right { justify-self: end; }
+}
