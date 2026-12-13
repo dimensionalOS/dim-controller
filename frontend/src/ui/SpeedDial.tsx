@@ -16,8 +16,10 @@ const PX_PER_STEP = 7
 /** the knob's sweep: from the bottom left round the top to the bottom right */
 const SWEEP_DEGREES = 270
 const TICKS = 13
-/** how long the tap's hint and the big number stay up after the finger lifts (each fades out in CSS) */
+/** how long the big number stays up after the finger lifts (it fades out in CSS) */
 const LINGER_MS = 1200
+/** how long the "drag for …" hint stays after a tap: long enough to read */
+const HINT_MS = 3000
 
 const snap = (value: number) => Math.min(MAX, Math.max(MIN, MIN + Math.round((value - MIN) / STEP) * STEP))
 const angleOf = (value: number) => -SWEEP_DEGREES / 2 + SWEEP_DEGREES * (Math.min(MAX, Math.max(MIN, value)) - MIN) / (MAX - MIN)
@@ -87,7 +89,7 @@ export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn
                         return
                     }
                     drag.current = null
-                    setShown({ what: now.moved ? "value" : "hint", until: performance.now() + LINGER_MS, held: false })
+                    setShown({ what: now.moved ? "value" : "hint", until: performance.now() + (now.moved ? LINGER_MS : HINT_MS), held: false })
                 }}
                 onPointerCancel={() => {
                     drag.current = null

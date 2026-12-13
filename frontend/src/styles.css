@@ -960,12 +960,8 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .corner-chips .bar-battery { order: -1; }
 .corner-chips [data-testid="bar-tf"] { order: 1; }
 .bar-battery .bar-value { min-width: 4ch; max-width: none; overflow: visible; text-overflow: clip; text-align: right; font-variant-numeric: tabular-nums; }
-/* a portrait phone: the chips in a grid of even columns, each chip as wide as its column, so they line up */
+/* a portrait phone's top row */
 @media not all and (orientation: landscape) and (max-height: 520px) {
-    .corner-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
-    .corner-chips > * { min-width: 0; }
-    .corner-chips .bar-chip { justify-content: center; overflow: hidden; }
-    .corner-chips .battery-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     /* the panel list down between the sticks leaves the top row to the buttons: Search and Go to on the left, Record and Settings on the right */
     .phone-corners.wheeled > [data-testid="open-palette"] { order: -2; }
     .phone-corners.wheeled > .go-to-named { order: -1; }
@@ -1626,3 +1622,26 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .layout-sheet-empty { margin: 4px 8px 8px; font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); }
 /* grown, the mini view comes over the top row too, so its × and ⇄ are never under a corner button */
 .mini-view.grown, .app.mobile:has(.mini-view.grown) .lv-panel.mini { z-index: 19; }
+/* landscape phone: each stick, its speed dial and the wheel over it sit against their own side, not centred in a half of the screen */
+@media (orientation: landscape) and (max-height: 520px) {
+    .drive-hud.mobile > .stick-zone.left .dr-thumbstick-base { left: calc(var(--stick) / 2 + 12px); }
+    .drive-hud.mobile > .stick-zone.right .dr-thumbstick-base { left: calc(100% - var(--stick) / 2 - 12px); }
+    .drive-hud.mobile > .hud-speed { width: calc(var(--stick) + 24px); }
+    .drive-hud.mobile .hud-panel-wheel { width: 150px; right: max(6px, calc(var(--stick) / 2 + 12px - 75px)); }
+    /* the action-bar toggle leaves the bottom-left corner to the move stick's speed dial */
+    .mobile .action-bar.collapsed { top: calc(var(--side-top) + 56px); bottom: auto; }
+}
+/* the mini view only shows its panel: touches go to the mini view itself (swap it into the main view to use the panel) */
+.app.mobile .lv-panel.mini { pointer-events: none; }
+.app.mobile .lv-panel.mini * { pointer-events: none; }
+/* a phone's chips: one row on a soft strip that scrolls sideways (no scrollbar), the chips divided by thin lines, no boxes;
+   the right edge fades while there's more. Every chip has a line on its left (batteries and TF are moved by CSS order, so
+   DOM neighbours aren't the visual ones) and the row clips the first one off. */
+.app .corner-chips { display: flex; flex-wrap: nowrap; gap: 0; overflow-x: auto; overflow-y: hidden; pointer-events: auto; scrollbar-width: none; border-radius: 8px;
+    clip-path: inset(0 0 0 1px round 8px); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); } /* theme-ok: a mask, not a colour */
+.app .corner-chips::-webkit-scrollbar { display: none; }
+.app .corner-chips > * { flex: none; }
+.app .corner-chips .bar-chip { border: 0; border-left: 1px solid color-mix(in srgb, var(--dimos-desktop--line--strong) 80%, transparent); border-radius: 0; background: transparent; box-shadow: none; padding: 0 10px; }
+.app .corner-chips .bar-chip.tone-warn :is(.bar-value, svg) { color: var(--dimos-desktop--primary--fg--warn); }
+.app .corner-chips .bar-chip.tone-bad { color: var(--lv-stop); }
