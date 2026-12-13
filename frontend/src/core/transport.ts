@@ -4,6 +4,7 @@
 import { connect, type Message, type VideoLatency, Priority, type Publisher, type SubscribeOptions, type Subscription, type SubscriptionUpdate, type ZenohGateway } from "../vendor/zenoh-gateway/zenoh_gateway.ts"
 import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
+import { readLocal, writeLocal } from "./videoQuality.ts"
 import { NetHistory, wireCounts, type WireCounts } from "./netHistory.ts"
 import { LeaseKeeper, type LeaseClient } from "./lease.ts"
 import { activeDomain, chooseDomain, domainChange, domainOf, hasPlainStreams, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, toWire, undomained } from "./namespace.ts"
@@ -74,6 +75,18 @@ const DISCOVERY_MS = 2000
 /** A topic stays listed this long after discovery last saw it: a slow publisher (a 0.5 Hz map) can miss a round's probe. */
 export const TOPIC_FORGET_MS = 20000
 
+/** the last topics this device saw, per run domain: the page starts on them (cameras subscribe as it connects) instead of waiting for discovery's first round */
+const TOPICS_KEY = "lv.topics.v1"
+
+function cachedTopics(domain: string | null): Topic[] {
+    const saved = readLocal<Record<string, Topic[]>>(TOPICS_KEY, {})[domain ?? ""]
+    return Array.isArray(saved) ? saved.filter((topic) => typeof topic?.key === "string" && typeof topic.name === "string" && typeof topic.type === "string") : []
+}
+
+function cacheTopics(domain: string | null, topics: Topic[]) {
+    writeLocal(TOPICS_KEY, { ...readLocal<Record<string, Topic[]>>(TOPICS_KEY, {}), [domain ?? ""]: topics.map(({ key, name, type }) => ({ key, name, type })) })
+}
+
 /** Folds one discovery round into `lastSeen` (key → topic and when it was last found) and returns the topics still listed. */
 export function rememberTopics(lastSeen: Map<string, { topic: Topic; at: number }>, found: Topic[], now: number, forgetMs = TOPIC_FORGET_MS): Topic[] {
     for (const topic of found) {
@@ -127,7 +140,7 @@ const LEASE_RETRY_TICKS = 3
 
 export class Connection {
     client: ZenohGateway | null = null
-    readonly status = new Store<ConnectionState>({ state: "connecting", topics: [], namespaces: [], domain: activeDomain(), droppedPerSecond: 0, rttMs: null, throughputBytesPerSec: null, error: null })
+    readonly status = new Store<ConnectionState>({ state: "connecting", topics: cachedTopics(activeDomain()), namespaces: [], domain: activeDomain(), droppedPerSecond: 0, rttMs: null, throughputBytesPerSec: null, error: null })
     #subscriptions = new Set<LiveSubscription>()
     #lastDropped = 0
     /** the gateway stats poll the drop rates were last taken from, and when (polls come every 1-10 s on a thin link) */
@@ -269,6 +282,7 @@ export class Connection {
                 const before = this.status.get()
                 if (topics.length !== before.topics.length || topics.some((topic, index) => topic.key !== before.topics[index].key) || namespaces.join() !== before.namespaces.join()) {
                     this.status.update({ topics, namespaces })
+                    cacheTopics(domain, topics)
                 }
             } catch {
                 // the gateway is reconnecting; the next round tries again
