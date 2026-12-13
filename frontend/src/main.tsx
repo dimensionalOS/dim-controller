@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client"
+import { PageCrash } from "./ui/Unavailable.tsx"
 import { lazy, Suspense } from "react"
 import { AppProvider, Button } from "dimos-react"
 import "./styles.css"
@@ -47,9 +48,11 @@ Promise.all([loadSettings(), runningRunId(new URL("../../gateways/dimos/active",
     const core = new DriveCore()
     createRoot(document.getElementById("root")!).render(
         <AppProvider url={false}>
-            <Suspense fallback={<BootShell core={core} />}>
-                <FullPage core={core} />
-            </Suspense>
+            <PageCrash>
+                <Suspense fallback={<BootShell core={core} />}>
+                    <FullPage core={core} />
+                </Suspense>
+            </PageCrash>
         </AppProvider>,
     )
 })

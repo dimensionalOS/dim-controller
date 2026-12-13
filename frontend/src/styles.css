@@ -1685,3 +1685,10 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 @media (orientation: landscape) and (max-height: 520px) {
     .app.mobile .lv-panel.zone-stage.camera .panel-tools { top: calc(var(--phone-bar-bottom, 0px) + 4px); }
 }
+/* the whole page crashed (ui/Unavailable.tsx PageCrash): what broke and a reload, never a blank screen */
+.page-crash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
+    background: var(--dimos-desktop--primary--bg--page); color: var(--dimos-desktop--primary--fg--normal); font: 14px var(--dimos-desktop--font--body); }
+.page-crash svg { color: var(--dimos-desktop--primary--fg--warn); }
+.page-crash-reason { max-width: 32em; color: var(--dimos-desktop--primary--fg--muted); font: 12px var(--dimos-desktop--font--mono); overflow-wrap: anywhere; }
+.page-crash-reload { margin-top: 6px; padding: 10px 22px; border-radius: 999px; border: 1px solid var(--dimos-desktop--primary--fg--accent); cursor: pointer;
+    background: transparent; color: var(--dimos-desktop--primary--fg--accent); font: 600 14px var(--dimos-desktop--font--body); }
