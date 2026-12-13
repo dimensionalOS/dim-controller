@@ -11,7 +11,7 @@ import { DRAG_SLOP } from "./panelDrag.ts"
 import { PanelList } from "./PhoneCorners.tsx"
 import { boxAround, fromFraction, MINI_HOME, miniSlot, miniView, orientationNow, type Point, toFraction } from "./phoneLayout.ts"
 import { kindOf } from "./panelCatalog.ts"
-import { addCameraPanel, cameraLayout, cameraPanels } from "./CameraPanels.tsx"
+import { addCameraPanel, cameraLayout, cameraPanels, showCameraTopic } from "./CameraPanels.tsx"
 import { isImage, pickDefault } from "../core/cameraChoice.ts"
 import type { Topic } from "../core/transport.ts"
 import type { WorkspaceApi } from "./Workspace.tsx"
@@ -94,6 +94,24 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             }
         }
     }, [state.open, state.id, main, api.ids.join("|"), topics.length])
+    // the main view turned to the stream the mini view shows (a camera panel switched streams): they trade places, so the
+    // two never show the same thing
+    const cameras = cameraPanels(useStore(cameraLayout))
+    const keyOf = (id: string | null) => cameras.find((panel) => `camera:${panel.id}` === id)?.key
+    const mainKey = keyOf(main)
+    const lastShown = useRef({ main, key: mainKey })
+    useEffect(() => {
+        const before = lastShown.current
+        lastShown.current = { main, key: mainKey }
+        if (!state.open || !state.id || state.id === main || !mainKey || mainKey === before.key || keyOf(state.id) !== mainKey) {
+            return
+        }
+        if (before.key) {
+            showCameraTopic(state.id, before.key)
+        } else if (before.main && before.main !== "settings" && api.ids.includes(before.main)) {
+            miniView.update({ id: before.main })
+        }
+    }, [main, mainKey])
     // opened by itself (never closed with ×) it waits as the diamond until it has something other than the main view to show
     const showing = state.open && (state.dismissed || (!!state.id && state.id !== main && api.ids.includes(state.id)))
 
