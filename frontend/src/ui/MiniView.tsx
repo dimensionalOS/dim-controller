@@ -203,6 +203,18 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         }
     }
 
+    // × closes it to the diamond at the side of the main view it was nearer, at the same height (inside the view)
+    const close = () => {
+        const stage = document.querySelector(".lv-panel.zone-stage")?.getBoundingClientRect()
+        const at = { ...miniView.get().at }
+        if (stage && bounds && center) {
+            const margin = DIAMOND / 2 + 8
+            const x = center.x < stage.left + stage.width / 2 ? stage.left + margin : stage.right - margin
+            const y = Math.min(stage.bottom - margin, Math.max(stage.top + margin, center.y))
+            at[orientation] = toFraction({ x, y }, bounds)
+        }
+        miniView.update({ open: false, at })
+    }
     const swap = () => {
         if (shownId && main) {
             miniView.update({ id: main })
@@ -226,7 +238,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
                         {!shownId && <span className="mini-empty">Nothing else to show</span>}
                         {grown && (
                             <div className="mini-controls">
-                                <button type="button" className="mini-button close" aria-label="Close the mini view" title="Close" data-testid="mini-close" onClick={() => miniView.update({ open: false })}>
+                                <button type="button" className="mini-button close" aria-label="Close the mini view" title="Close" data-testid="mini-close" onClick={close}>
                                     <Icon name="close" size={16} />
                                 </button>
                                 <button type="button" className="mini-button swap" aria-label="Swap with the main view" title="Swap with the main view" data-testid="mini-swap" disabled={!shownId} onClick={swap}>
