@@ -50,11 +50,11 @@ export const STALL_MS = 1000
 /** stalled this long while on screen, the camera subscribes afresh (a stream lost in a reconnect or a source swap never comes back on its own), then again less and less often while it stays stalled (Settings: cameraReconnectS) */
 export const RESUBSCRIBE_MS = 3000
 
-/** a hidden tab keeps its cameras this long by default (Settings → Cameras), so switching away and back finds the picture still there */
+/** a hidden tab, and a camera nobody shows, keeps its stream this long by default (Settings → Cameras), so switching away and back finds the picture still there */
 export const HIDDEN_GRACE_MS = 60_000
 let hiddenGraceMs = HIDDEN_GRACE_MS
 
-/** how long a hidden tab keeps its cameras (ms; 0: drops them at once) */
+/** how long a hidden tab, or a camera nobody shows, keeps its stream (ms; 0: drops it once the current task is done) */
 export function setHiddenGraceMs(ms: number) {
     hiddenGraceMs = Math.max(0, ms)
 }
@@ -91,6 +91,12 @@ export const DEPTH_PREVIEW_OPTIONS: SubscribeOptions = { maxHz: 3 }
  */
 export function streamOptions(depth: boolean, uses: Record<StreamUse, number>, quality: VideoQuality, main = false): SubscribeOptions {
     const viewed = uses.view > 0
+    if (uses.view + uses.preview === 0) {
+        // nobody shows it: kept (HIDDEN_GRACE_MS) as the 3D preview's small slow stream, given up first; the preset's playout
+        // delay stays so coming back is an update in place, never a new receiver (needsNewReceiver)
+        const { playoutDelay } = presetFor(quality).options
+        return { ...(depth ? DEPTH_PREVIEW_OPTIONS : PREVIEW_OPTIONS), ...(!depth && playoutDelay ? { playoutDelay } : {}), bandwidthPriority: PRIORITY_TIERS.bulk }
+    }
     if (depth) {
         return { ...(viewed ? DEPTH_OPTIONS : DEPTH_PREVIEW_OPTIONS), bandwidthPriority: PRIORITY_TIERS.bulk }
     }
@@ -343,20 +349,31 @@ export class VideoSources {
             this.#retune(topic, source)
             return
         }
-        // a camera moving between boxes (main ⇄ mini, a trade of streams) lets go and takes it back in the same task: its
-        // stream keeps running instead of closing and opening a new track
+        // nobody shows it now: once this task is done (a camera moving main ⇄ mini takes it straight back), it keeps running
+        // small, slow and given up first for the grace time (Settings → Cameras → Keep when hidden), so a camera shown again
+        // (switching through several) is there at once; then it stops
+        const unused = () => source.uses.view + source.uses.preview === 0 && this.#sources.get(topic.key) === source
         clearTimeout(source.closing ?? undefined)
         source.closing = setTimeout(() => {
-            source.closing = null
-            if (source.uses.view + source.uses.preview > 0 || this.#sources.get(topic.key) !== source) {
+            if (!unused()) {
+                source.closing = null
                 return
             }
-            source.stop()
-            source.element?.pause()
-            if (source.element) {
-                source.element.srcObject = null
-            }
-            this.#sources.delete(topic.key)
+            this.#retune(topic, source)
+            source.closing = setTimeout(() => {
+                source.closing = null
+                if (!unused()) {
+                    return
+                }
+                source.stop()
+                // (an update still in flight must not reopen it)
+                source.stop = () => {}
+                source.element?.pause()
+                if (source.element) {
+                    source.element.srcObject = null
+                }
+                this.#sources.delete(topic.key)
+            }, hiddenGraceMs)
         }, 0)
     }
 }

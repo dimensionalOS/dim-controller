@@ -1,6 +1,6 @@
 // Camera latency/quality presets (core/videoQuality.ts) reach the bridge as subscription options; a change updates it in place.
 import { assertEquals } from "jsr:@std/assert@1"
-import { DEPTH_OPTIONS, DEPTH_PREVIEW_OPTIONS, needsNewReceiver, optionChanges, panelStreams, PREVIEW_OPTIONS, streamOptions, VideoSources } from "../src/core/video.ts"
+import { DEPTH_OPTIONS, DEPTH_PREVIEW_OPTIONS, needsNewReceiver, optionChanges, panelStreams, PREVIEW_OPTIONS, setHiddenGraceMs, streamOptions, VideoSources } from "../src/core/video.ts"
 import { loadQuality, presetFor, QUALITY_PRESETS, saveQuality } from "../src/core/videoQuality.ts"
 import type { Connection, Message, SubscribeOptions, SubscriptionUpdate } from "../src/core/transport.ts"
 import { PRIORITY_TIERS } from "../src/core/bandwidth.ts"
@@ -39,10 +39,16 @@ const camera = { key: "dimos/color_image/sensor_msgs.Image", name: "/color_image
 const preset = (id: string) => QUALITY_PRESETS.find((preset) => preset.id === id)!.options
 
 
-/** the end of the task a release happened in: when a stream let go of really closes (core/video.ts) */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+/** past the task a release happened in, and a grace time of 0: when a stream let go of really closes (core/video.ts) */
+const settled = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+}
+// a stream nobody shows closes at once in these tests (the app keeps it Settings → Cameras → Keep when hidden; another
+// test file's app may have set that, so each test sets its own)
 
 Deno.test("a color camera subscribes with the viewer's preset; changing it updates the running subscription and is remembered", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -79,7 +85,7 @@ Deno.test("a color camera subscribes with the viewer's preset; changing it updat
     const again = new VideoSources(connection)
     again.acquire(camera)
     assertEquals(subscriptions.at(-1)!.options.maxBitrate, 20_000_000)
-    assertEquals(subscriptions.every((entry) => entry.options.maxHz === undefined), true)
+    assertEquals(subscriptions.at(-1)!.options.maxHz, undefined, "no preset caps the rate (only a stream nobody shows runs slow)")
 })
 
 Deno.test("a gateway that refuses the update gets a new subscription with the preset", async () => {
@@ -144,6 +150,7 @@ Deno.test("an H.264/H.265 camera (foxglove_msgs.CompressedVideo) is a color came
 const depthCamera = { key: "dimos/depth_image/sensor_msgs.Image", name: "/depth_image", type: "sensor_msgs.Image" }
 
 Deno.test("cameras in 3D: alone, the 3D view subscribes small and slow", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -157,6 +164,7 @@ Deno.test("cameras in 3D: alone, the 3D view subscribes small and slow", async (
 })
 
 Deno.test("cameras in 3D: a panel opening shares the 3D view's subscription at its preset, closing it goes back to the preview", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     saveQuality(camera.key, "quality")
     const { connection, subscriptions } = fakeConnection()
@@ -189,6 +197,7 @@ Deno.test("cameras in 3D: a panel opening shares the 3D view's subscription at i
 })
 
 Deno.test("cameras in 3D: a panel already open keeps its stream when the 3D view joins and leaves", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -241,6 +250,7 @@ Deno.test("panelStreams: a camera panel holds its stream only while on screen in
 
 // what a camera panel does as it's minimized and shown again: its stream and its quality hook each hold a "view" use
 Deno.test("minimizing a camera panel unsubscribes it; showing it subscribes again", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -258,6 +268,7 @@ Deno.test("minimizing a camera panel unsubscribes it; showing it subscribes agai
 })
 
 Deno.test("minimizing a camera panel leaves the 3D view's projection of it subscribed (at the preview), and the other way round", async () => {
+    setHiddenGraceMs(0)
     localStorage.clear()
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
@@ -301,6 +312,7 @@ Deno.test("a source's frame_id comes off its images' message header; null when t
 })
 
 Deno.test("a camera letting go of its stream and taking it back in the same task (a move main ⇄ mini) keeps the running subscription", async () => {
+    setHiddenGraceMs(0)
     const { connection, subscriptions } = fakeConnection()
     const sources = new VideoSources(connection)
     sources.acquire(camera)
@@ -311,4 +323,27 @@ Deno.test("a camera letting go of its stream and taking it back in the same task
     sources.release(camera)
     await settled()
     assertEquals(subscriptions.map((entry) => entry.open), [false], "let go for good: it closes")
+})
+
+Deno.test("a camera nobody shows keeps its stream, small, slow and given up first, for the grace time; shown again it's the same subscription at full", async () => {
+    const { connection, subscriptions } = fakeConnection()
+    const sources = new VideoSources(connection)
+    sources.acquire(camera)
+    const full = subscriptions[0].options
+    setHiddenGraceMs(60_000)
+    try {
+        sources.release(camera)
+        await settled()
+        assertEquals(subscriptions.map((entry) => entry.open), [true], "still open in the grace time")
+        assertEquals(subscriptions[0].options.bandwidthPriority, PRIORITY_TIERS.bulk)
+        assertEquals(subscriptions[0].options.maxHz, PREVIEW_OPTIONS.maxHz)
+        sources.acquire(camera)
+        await settled()
+        assertEquals(subscriptions.length, 1, "no new subscription")
+        assertEquals(subscriptions[0].options, full, "back to its full options in place")
+    } finally {
+        setHiddenGraceMs(0)
+        sources.release(camera)
+        await settled()
+    }
 })
