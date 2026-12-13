@@ -11,6 +11,9 @@ import { DRAG_SLOP } from "./panelDrag.ts"
 import { PanelList } from "./PhoneCorners.tsx"
 import { boxAround, fromFraction, MINI_HOME, miniSlot, miniView, orientationNow, type Point, toFraction } from "./phoneLayout.ts"
 import { kindOf } from "./panelCatalog.ts"
+import { addCameraPanel, cameraLayout, cameraPanels } from "./CameraPanels.tsx"
+import { isImage, pickDefault } from "../core/cameraChoice.ts"
+import type { Topic } from "../core/transport.ts"
 import type { WorkspaceApi } from "./Workspace.tsx"
 import { phonePanel, type Rect } from "./workspace.ts"
 
@@ -29,8 +32,16 @@ function miniSize(bounds: Rect, grown: boolean) {
     return { width, height: width * 3 / 4 }
 }
 
-/** what the mini view shows when it has nothing (or the main view took its panel): another camera, else the 3D view, else the map */
-function defaultMini(api: WorkspaceApi, main: string | null): string | null {
+/** what the mini view shows when it has nothing (or the main view took its panel): the robot's other video stream when it
+ * has two or more (a camera panel on it, made if there's none), else another camera panel, else the 3D view, else the map */
+function defaultMini(api: WorkspaceApi, main: string | null, app: ViewerApp, topics: Topic[]): string | null {
+    const panels = cameraPanels(cameraLayout.get())
+    const mainKey = panels.find((panel) => `camera:${panel.id}` === main)?.key
+    const other = topics.filter(isImage).length > 1 ? pickDefault(app.profile.cameras.preferred, topics, new Set(mainKey ? [mainKey] : [])) : null
+    if (other) {
+        const existing = panels.find((panel) => panel.key === other.key && `camera:${panel.id}` !== main)
+        return existing ? `camera:${existing.id}` : addCameraPanel(topics, app.profile.cameras.preferred, other.key)
+    }
     const choices = [api.ids.find((id) => kindOf(id) === "camera" && id !== main), "scene", "map"]
     return choices.find((id): id is string => !!id && id !== main && api.ids.includes(id)) ?? null
 }
@@ -42,6 +53,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     const [bounds, setBounds] = useState<Rect | null>(null)
     const [orientation, setOrientation] = useState(orientationNow)
     const main = phonePanel(api.arrangement)
+    const { topics } = useStore(app.connection.status)
 
     // the room it moves in: the page inside the status bar, the notch and Desktop's dock (styles.css .mini-bounds)
     useLayoutEffect(() => {
@@ -76,7 +88,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         if (!state.id || !api.ids.includes(state.id) || state.id === main) {
             // (not Settings: the main view leaving it isn't a swap)
             const swapped = state.id && state.id === main && previous && previous !== main && previous !== "settings" && api.ids.includes(previous) ? previous : null
-            const next = swapped ?? defaultMini(api, main)
+            const next = swapped ?? defaultMini(api, main, app, topics)
             if (next !== state.id) {
                 miniView.update({ id: next })
             }
