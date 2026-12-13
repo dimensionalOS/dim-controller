@@ -1,0 +1,217 @@
+// A phone's mini view: a small diamond over the main view that drags anywhere. A tap opens it into a picture in
+// picture of another panel (live: the workspace lays that panel out in the mini view's box, ui/workspace.ts), a tap on
+// that grows it and shows its options (× back to the diamond, the panel wheel for what it shows, ⇄ to trade places with
+// the main view); a tap outside it, or a few quiet seconds, shrinks it back. Where it sits and what it shows are kept on
+// this device (ui/phoneLayout.ts), apart for a phone held upright and on its side.
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
+import type { ViewerApp } from "../core/app.ts"
+import { useStore } from "../core/store.ts"
+import { Icon } from "./icons.tsx"
+import { DRAG_SLOP } from "./panelDrag.ts"
+import { PanelList } from "./PhoneCorners.tsx"
+import { boxAround, fromFraction, MINI_HOME, miniSlot, miniView, orientationNow, type Point, toFraction } from "./phoneLayout.ts"
+import { kindOf } from "./panelCatalog.ts"
+import type { WorkspaceApi } from "./Workspace.tsx"
+import { phonePanel, type Rect } from "./workspace.ts"
+
+/** how long the grown mini view waits, untouched, before it shrinks back */
+const GROWN_MS = 4000
+/** the diamond's box (its square turned 45°: its corners touch this box's edges) */
+const DIAMOND = 34
+
+/** the mini view's size: a 4:3 picture, small or grown, that fits the screen it's on */
+function miniSize(bounds: Rect, grown: boolean) {
+    const width = grown
+        ? Math.min(bounds.width * 0.66, 340, bounds.height * 0.72 * 4 / 3)
+        : Math.max(112, Math.min(bounds.width * 0.36, 200, bounds.height * 0.34 * 4 / 3))
+    return { width, height: width * 3 / 4 }
+}
+
+/** what the mini view shows when it has nothing (or the main view took its panel): another camera, else the 3D view, else the map */
+function defaultMini(api: WorkspaceApi, main: string | null): string | null {
+    const choices = [api.ids.find((id) => kindOf(id) === "camera" && id !== main), "scene", "map"]
+    return choices.find((id): id is string => !!id && id !== main && api.ids.includes(id)) ?? null
+}
+
+export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+    const state = useStore(miniView)
+    const [grown, setGrown] = useState(false)
+    const boundsElement = useRef<HTMLDivElement>(null)
+    const [bounds, setBounds] = useState<Rect | null>(null)
+    const [orientation, setOrientation] = useState(orientationNow)
+    const main = phonePanel(api.arrangement)
+
+    // the room it moves in: the page inside the status bar, the notch and Desktop's dock (styles.css .mini-bounds)
+    useLayoutEffect(() => {
+        const measure = () => {
+            const element = boundsElement.current
+            if (element) {
+                const next = { x: element.offsetLeft, y: element.offsetTop, width: element.offsetWidth, height: element.offsetHeight }
+                setBounds((now) => JSON.stringify(now) === JSON.stringify(next) ? now : next)
+            }
+            setOrientation(orientationNow())
+        }
+        measure()
+        addEventListener("resize", measure)
+        const observer = new ResizeObserver(measure)
+        if (boundsElement.current) {
+            observer.observe(boundsElement.current)
+        }
+        return () => {
+            removeEventListener("resize", measure)
+            observer.disconnect()
+        }
+    }, [])
+
+    // what it shows: never the main view's panel (the main view took it: it gets the one the main view had)
+    const lastMain = useRef(main)
+    useEffect(() => {
+        const previous = lastMain.current
+        lastMain.current = main
+        if (!state.open) {
+            return
+        }
+        if (!state.id || !api.ids.includes(state.id) || state.id === main) {
+            const swapped = state.id && state.id === main && previous && previous !== main && api.ids.includes(previous) ? previous : null
+            const next = swapped ?? defaultMini(api, main)
+            if (next !== state.id) {
+                miniView.update({ id: next })
+            }
+        }
+    }, [state.open, state.id, main, api.ids.join("|")])
+
+    const center = bounds ? fromFraction(state.at[orientation] ?? MINI_HOME[orientation], bounds) : null
+    const size = bounds ? (state.open ? miniSize(bounds, grown) : { width: DIAMOND, height: DIAMOND }) : null
+    const rect = bounds && center && size ? boxAround(center, size, bounds) : null
+    const shownId = state.open && state.id && state.id !== main ? state.id : null
+
+    // the workspace places the mini view's panel in this box
+    useEffect(() => {
+        const slot = shownId && rect ? { id: shownId, rect } : null
+        if (JSON.stringify(miniSlot.get().slot) !== JSON.stringify(slot)) {
+            miniSlot.set({ slot })
+        }
+    }, [shownId, rect?.x, rect?.y, rect?.width, rect?.height])
+    useEffect(() => () => miniSlot.set({ slot: null }), [])
+
+    // grown: a tap anywhere else, or a few quiet seconds, shrinks it (not while its panel menu is open)
+    const [touchedAt, setTouchedAt] = useState(0)
+    useEffect(() => {
+        if (!grown) {
+            return
+        }
+        const outside = (event: Event) => {
+            if (!(event.target as HTMLElement).closest?.(".mini-view, .view-menu")) {
+                setGrown(false)
+            }
+        }
+        const timer = setTimeout(() => {
+            if (!document.querySelector(".view-menu")) {
+                setGrown(false)
+            }
+        }, GROWN_MS)
+        addEventListener("pointerdown", outside, true)
+        return () => {
+            clearTimeout(timer)
+            removeEventListener("pointerdown", outside, true)
+        }
+    }, [grown, touchedAt])
+    useEffect(() => {
+        if (!state.open) {
+            setGrown(false)
+        }
+    }, [state.open])
+
+    // a drag moves it (the panel's box follows by hand while the finger is down: no re-layout per move), a tap acts
+    const drag = useRef<{ pointer: number; start: Point; center: Point; moved: boolean } | null>(null)
+    const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+        if (!center || (event.target as HTMLElement).closest(".mini-controls")) {
+            return
+        }
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, center, moved: false }
+        setTouchedAt(event.timeStamp)
+    }
+    const dragged = (event: ReactPointerEvent<HTMLElement>) => {
+        const now = drag.current
+        return now && bounds && size ? boxAround({ x: now.center.x + event.clientX - now.start.x, y: now.center.y + event.clientY - now.start.y }, size, bounds) : null
+    }
+    const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+        const now = drag.current
+        if (!now || now.pointer !== event.pointerId) {
+            return
+        }
+        now.moved ||= Math.hypot(event.clientX - now.start.x, event.clientY - now.start.y) >= DRAG_SLOP
+        const box = now.moved ? dragged(event) : null
+        if (box) {
+            for (const element of [event.currentTarget, shownId ? document.querySelector<HTMLElement>(`.lv-panel.mini[data-panel="${CSS.escape(shownId)}"]`) : null]) {
+                if (element) {
+                    element.style.left = `${box.x}px`
+                    element.style.top = `${box.y}px`
+                    element.classList.add("mini-dragging")
+                }
+            }
+        }
+    }
+    const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+        const now = drag.current
+        if (!now || now.pointer !== event.pointerId) {
+            return
+        }
+        drag.current = null
+        document.querySelectorAll(".mini-dragging").forEach((element) => element.classList.remove("mini-dragging"))
+        const box = now.moved ? dragged(event) : null
+        if (box && bounds) {
+            miniView.update({ at: { ...miniView.get().at, [orientation]: toFraction({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, bounds) } })
+            return
+        }
+        if (!state.open) {
+            miniView.update({ open: true })
+        } else {
+            setGrown(!grown)
+        }
+    }
+    const onPointerCancel = () => {
+        drag.current = null
+        document.querySelectorAll(".mini-dragging").forEach((element) => element.classList.remove("mini-dragging"))
+    }
+
+    const swap = () => {
+        if (shownId && main) {
+            miniView.update({ id: main })
+            api.act(shownId, "main")
+        }
+        setTouchedAt(performance.now())
+    }
+    const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel }
+    const box = rect ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height } : { visibility: "hidden" as const }
+    return (
+        <>
+            <div ref={boundsElement} className="mini-bounds" aria-hidden />
+            {!state.open
+                ? (
+                    <button type="button" className="mini-diamond" style={box} aria-label="Mini view" title="Mini view: tap to open, drag to move" data-testid="mini-diamond" {...handlers}>
+                        <span className="mini-diamond-shape" />
+                    </button>
+                )
+                : (
+                    <div className={`mini-view ${grown ? "grown" : ""} ${shownId ? "" : "empty"}`} style={box} data-testid="mini-view" {...handlers}>
+                        {!shownId && <span className="mini-empty">Nothing else to show</span>}
+                        {grown && (
+                            <div className="mini-controls">
+                                <button type="button" className="mini-button close" aria-label="Close the mini view" title="Close" data-testid="mini-close" onClick={() => miniView.update({ open: false })}>
+                                    <Icon name="close" size={16} />
+                                </button>
+                                <button type="button" className="mini-button swap" aria-label="Swap with the main view" title="Swap with the main view" data-testid="mini-swap" disabled={!shownId} onClick={swap}>
+                                    <Icon name="swap" size={16} />
+                                </button>
+                                <div className="mini-wheel" onPointerDown={() => setTouchedAt(performance.now())}>
+                                    <PanelList app={app} api={api} wheel target={{ id: shownId, show: (id) => id === main ? swap() : miniView.update({ id }) }} />
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+        </>
+    )
+}

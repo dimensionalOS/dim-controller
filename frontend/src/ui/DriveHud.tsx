@@ -18,6 +18,7 @@ import { popoverPosition } from "./panelDrag.ts"
 import { Icon } from "./icons.tsx"
 import { DrivingSpeed, MaxLatencyInput, TurningSpeed } from "./DrivePanel.tsx"
 import { panelWheelSlot } from "./PhoneCorners.tsx"
+import { RpcList } from "./RpcShortcuts.tsx"
 
 /** Driving disengaged by the link watch: why, and Reconnect (the only way to drive again). */
 export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
@@ -106,6 +107,8 @@ export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
                 <div className="hud-center">
                     {/* a portrait phone's panel list, as a wheel (ui/PhoneCorners.tsx); on its side it stays in the corner */}
                     <div className="hud-panel-wheel" ref={holdPanelWheel} />
+                    {/* the RPC buttons pressed on this device, under the wheel (ui/RpcShortcuts.tsx) */}
+                    <RpcList />
                     {/* the readout only while something drives (a command, or a velocity that isn't all zeros) */}
                     {(command || [...state.twist.linear, ...state.twist.angular].some((value) => value !== 0)) && (
                         <Badge className="hud-note" data-testid="drive-readout">

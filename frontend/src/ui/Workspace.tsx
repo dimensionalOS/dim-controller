@@ -6,6 +6,7 @@ import { createContext, type PointerEvent as ReactPointerEvent, type ReactNode, 
 import { persistentStore, Store, useStore } from "../core/store.ts"
 import { type PanelAction } from "./commands.ts"
 import { PHONE_LANDSCAPE } from "./useMobile.ts"
+import { miniSlot } from "./phoneLayout.ts"
 import { startHeaderDrag, startPointerDrag } from "./panelDrag.ts"
 import { Button } from "dimos-react"
 import { Icon } from "./icons.tsx"
@@ -130,7 +131,9 @@ export function useWorkspace(ids: string[], mobile: boolean): WorkspaceApi {
     const view = useStore(workspaceView)
     // focus (desktop) hides the rails; the main view still ends at the bar (it's opaque: nothing of the view hides under it)
     const frame = useFrame(mobile)
-    const layout = layoutWorkspace(arrangement, frame, view)
+    // a phone's mini view (ui/MiniView.tsx) shows one more panel, live, in its own box
+    const { slot: mini } = useStore(miniSlot)
+    const layout = layoutWorkspace(arrangement, frame, view, mobile ? mini : null)
 
     const normalized = (change: (current: Arrangement) => Arrangement) => arrange((current) => change(normalizeArrangement(current, ids)))
     const reveal = (id: string, next: Arrangement) => {

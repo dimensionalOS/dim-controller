@@ -371,6 +371,8 @@ export interface Slot {
     collapsed: boolean
     /** not on screen (a rail hidden by focus, a phone's other panels): kept mounted, never drawn */
     hidden: boolean
+    /** a phone's mini view (ui/MiniView.tsx): a small live picture over the main view, no header */
+    mini?: boolean
 }
 
 export interface WorkspaceLayout {
@@ -402,7 +404,7 @@ function stack(arrangement: Arrangement, ids: string[], box: Rect): Record<strin
     return rects
 }
 
-export function layoutWorkspace(arrangement: Arrangement, frame: Frame, view: View = SHOWN): WorkspaceLayout {
+export function layoutWorkspace(arrangement: Arrangement, frame: Frame, view: View = SHOWN, mini: { id: string; rect: Rect } | null = null): WorkspaceLayout {
     const { width } = frame
     const slots: Record<string, Slot> = {}
     const half = frame.mobile ? 0 : (frame.gap ?? 0) / 2
@@ -421,6 +423,10 @@ export function layoutWorkspace(arrangement: Arrangement, frame: Frame, view: Vi
             if (id) {
                 place(id, id === shown ? area : NOWHERE, id === shown ? "stage" : "float", id !== shown)
             }
+        }
+        // the mini view: one other panel (open or closed), live, in its own small box over the main view
+        if (mini && mini.id !== shown) {
+            slots[mini.id] = { rect: round(mini.rect), zone: "float", collapsed: false, hidden: false, mini: true }
         }
         return { area, stage: area, rails: {}, slots }
     }

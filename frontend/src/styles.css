@@ -633,7 +633,12 @@ h3.dr-h3.first { margin-top: 4px; }
 @media not all and (orientation: landscape) and (max-height: 520px) {
     .drive-hud.mobile { --hud-top-button: min(calc((100% - var(--hud-center)) / 2 - 16px), 150px); }
     /* the column between the sticks, the wheel at its top and the readout under it, stays clear of the top row (STOP, FAST, the disengaged pill: 44px) and the speeds' (34px) */
-    .drive-hud.mobile > .hud-center { position: static; justify-content: flex-start; gap: 6px; padding: calc(44px + 8px) 0 calc(34px + 8px); }
+    .drive-hud.mobile > .hud-center { position: static; justify-content: flex-start; gap: 6px; padding: 14px 0 calc(34px + 8px); }
+    /* disengaged: the pill takes the column's top, the wheel goes back under it */
+    .drive-hud.mobile.halted > .hud-center { padding-top: calc(44px + 8px); }
+    /* the column keeps the HUD's height: a long RPC list scrolls inside it instead of growing it */
+    .drive-hud.mobile { grid-template-rows: minmax(0, 1fr); }
+    .drive-hud.mobile > .hud-center { min-height: 0; }
     .drive-hud.mobile > .hud-speed { top: auto; bottom: 16px; }
     .app .drive-hud.mobile :is(.stop-button, .boost-button) { position: absolute; top: 4px; z-index: 1; width: var(--hud-top-button); height: 44px; }
     .app .drive-hud.mobile .stop-button { left: calc((100% - var(--hud-center)) / 4 - var(--hud-top-button) / 2); }
@@ -1492,3 +1497,60 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .logs-panel--phone .dr-slog__tb { margin-left: 0; }
 .logs-panel--phone .dr-slog__field pre { white-space: pre-wrap; word-break: break-word; }
 .logs-panel--phone .logs-pop { margin-left: 0; max-width: 100%; }
+
+/* ── a phone's mini view (ui/MiniView.tsx): a diamond that drags anywhere, opening into a live picture in picture ── */
+.mini-bounds { position: absolute; top: calc(var(--side-top) + 6px); bottom: calc(var(--side-bottom) + 6px); left: 6px; right: 6px; pointer-events: none; visibility: hidden; }
+.mini-diamond { position: absolute; z-index: 17; display: grid; place-items: center; padding: 0; margin: 0; border: 0; background: none; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent;
+    animation: mini-fade-in 0.2s ease-out; }
+.mini-diamond-shape { width: 22px; height: 22px; box-sizing: border-box; rotate: 45deg; border-radius: 4px; border: 2px solid var(--dimos-desktop--primary--fg--accent);
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 35%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur);
+    box-shadow: 0 0 10px var(--lv-over-video); transition: scale 0.12s; }
+.mini-diamond:active .mini-diamond-shape { scale: 1.15; }
+/* the panel in the mini view: rounded, lifted, no header or tools (a tap on it acts on the mini view, not the panel) */
+.app.mobile .lv-panel.mini { z-index: 16; border: 0; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); box-shadow: var(--dimos-desktop--effect--shadow-lg);
+    transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; animation: mini-fade-in 0.2s ease-out; }
+.app.mobile .lv-panel.mini :is(.panel-tools, .panel-chrome, .panel-resize, .dr-scene-viewcube, .drive-hint, .stage-message) { display: none; }
+.app.mobile .lv-panel.mini .scene-waiting { font-size: 11px; }
+.mini-view { position: absolute; z-index: 17; box-sizing: border-box; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); touch-action: none; cursor: grab;
+    transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; -webkit-tap-highlight-color: transparent; }
+.mini-view.empty { display: grid; place-items: center; background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 60%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur); }
+.mini-empty { font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); pointer-events: none; }
+.mini-dragging, .lv-panel.mini.mini-dragging { transition: none; }
+.mini-controls { position: absolute; inset: 0; pointer-events: none; animation: mini-fade-in 0.15s ease-out; }
+.mini-controls > * { pointer-events: auto; }
+.mini-button { position: absolute; top: 6px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; cursor: pointer;
+    color: var(--dimos-desktop--primary--fg--normal); background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 62%, transparent);
+    backdrop-filter: var(--dimos-desktop--effect--blur); -webkit-tap-highlight-color: transparent; }
+.mini-button:disabled { opacity: 0.4; }
+.mini-button.close { left: 6px; }
+.mini-button.swap { right: 6px; }
+.mini-wheel { position: absolute; left: 50%; bottom: 4px; translate: -50% 0; width: min(66%, 180px); }
+.mini-wheel .view-wheel { --wheel-row: 28px; font-size: 12px; }
+@keyframes mini-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .mini-diamond, .mini-view, .app.mobile .lv-panel.mini, .mini-controls { animation: none; transition: none; } }
+
+/* ── a phone's RPC buttons (ui/RpcShortcuts.tsx): the pressed ones listed under the wheel, and the ones placed anywhere ── */
+.drive-hud.mobile .rpc-list { flex: 0 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; overscroll-behavior: contain;
+    touch-action: pan-y; scrollbar-width: none; padding: 2px 4px; box-sizing: border-box; }
+.drive-hud.mobile .rpc-list::-webkit-scrollbar { display: none; }
+/* faded only at an end with more to scroll to */
+.rpc-list.more-above { -webkit-mask-image: linear-gradient(transparent, #000 22px); mask-image: linear-gradient(transparent, #000 22px); }
+.rpc-list.more-below { -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.rpc-list.more-above.more-below { -webkit-mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); }
+.rpc-chip { flex: none; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 9px; border: 0; border-radius: 999px; cursor: pointer; text-align: left;
+    font: 600 11px/1.15 var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); touch-action: pan-y; -webkit-tap-highlight-color: transparent;
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent); transition: background 0.15s, opacity 0.15s; }
+.rpc-chip:active { background: var(--dimos-desktop--tint--bg--accent, var(--dimos-desktop--overlay--card)); }
+.rpc-chip-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+.rpc-chip-label { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.rpc-chip.running, .rpc-placed.running { opacity: 0.55; }
+.rpc-chip.ok, .rpc-placed.ok { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--ok); }
+.rpc-chip.failed, .rpc-placed.failed { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--danger); }
+/* on its side the column holds STOP and FAST: the list is portrait only */
+@media (orientation: landscape) and (max-height: 520px) { .drive-hud.mobile .rpc-list { display: none; } }
+.rpc-placed { position: fixed; z-index: 15; translate: -50% -50%; min-height: 36px; max-width: 46vw; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+    font: 600 12px/1.15 var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    background: var(--rpc-color); background: color-mix(in srgb, var(--rpc-color) 55%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 50%, transparent); -webkit-tap-highlight-color: transparent; animation: mini-fade-in 0.2s ease-out; }
+.rpc-placed:active { background: var(--rpc-color); }
+.rpc-placed.gone { opacity: 0.4; }

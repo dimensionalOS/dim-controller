@@ -12,6 +12,7 @@ import { TopBar } from "./ui/TopBar.tsx"
 import { KeyOverlay } from "./ui/KeyOverlay.tsx"
 import { openSettingsDrawer, SettingsDrawer } from "./ui/SettingsDrawer.tsx"
 import { ActionBar } from "./ui/ActionBar.tsx"
+import { MiniView } from "./ui/MiniView.tsx"
 import { GlassWindow } from "./ui/GlassToGlass.tsx"
 import { PhoneCorners } from "./ui/PhoneCorners.tsx"
 import { ZoomDebug } from "./ui/ZoomDebug.tsx"
@@ -86,6 +87,7 @@ export function App({ core }: { core?: DriveCore }) {
         <WorkspaceContext.Provider value={api}>
             <div className={`app ${mobile ? "mobile" : "desktop"} ${!mobile && api.view.hide.length === 2 ? "focused" : ""}`} onPointerDownCapture={takeKeyboard}>
                 {app && mobile && <PhoneCorners app={app} api={api} />}
+                {app && mobile && <MiniView app={app} api={api} />}
                 <ZoomDebug />
                 <div className="workspace">
                     <ContainCrash what="3D view"><ScenePanel host={host} app={app} onTf={() => api.act("tf", "show")} /></ContainCrash>

@@ -37,7 +37,7 @@ export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }
             <Button className="dr-btn--icon corner-button" aria-label="Command palette" title="Command palette (/)" onClick={() => openOverlay("palette")} data-testid="open-palette">
                 <Icon name="search" size={17} />
             </Button>
-            <Button className="dr-btn--icon corner-button" pressed={shown === "settings"} aria-label="Settings" title="Settings" onClick={() => api.act(shown === "settings" ? api.arrangement.previousStage ?? firstOf(api, "camera") ?? "settings" : "settings", "main")}>
+            <Button className="dr-btn--icon corner-button" pressed={shown === "settings"} aria-label="Settings" title="Settings" data-testid="open-settings" onClick={() => api.act(shown === "settings" ? api.arrangement.previousStage ?? firstOf(api, "camera") ?? "settings" : "settings", "main")}>
                 <Icon name="settings" size={18} />
             </Button>
         </div>
@@ -59,8 +59,15 @@ interface ViewOption {
     choose: () => void
 }
 
+/** Where the panel list puts what it picks: the main view (by default), or the mini view (ui/MiniView.tsx). */
+export interface ViewTarget {
+    /** the panel it shows now */
+    id: string | null
+    show: (id: string) => void
+}
+
 /** One of each kind of panel (a phone's main view has no header), then every camera stream: a tap shows it, making a camera or plot if there's none. */
-function PanelList({ app, api, wheel = false }: { app: ViewerApp; api: WorkspaceApi; wheel?: boolean }) {
+export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp; api: WorkspaceApi; wheel?: boolean; target?: ViewTarget }) {
     const [open, setOpen] = useState(false)
     const button = useRef<HTMLElement>(null)
     const { topics } = useStore(app.connection.status)
@@ -76,15 +83,22 @@ function PanelList({ app, api, wheel = false }: { app: ViewerApp; api: Workspace
         addEventListener("pointerdown", close, true)
         return () => removeEventListener("pointerdown", close, true)
     }, [open])
-    const shown = phonePanel(api.arrangement)
+    const main = phonePanel(api.arrangement)
+    const shown = target ? target.id : main
     const shownKind = shown ? kindOf(shown) : null
     const pick = (kind: PanelKind) => {
+        if (target) {
+            // the mini view takes a panel of that kind that isn't the main view's (the main view's own: they swap)
+            const other = api.ids.find((id) => kindOf(id) === kind && id !== main)
+            target.show(other ?? (kind === "camera" ? addCameraPanel(topics, app.profile.cameras.preferred) : kind === "plot" ? addPlot() : kind))
+            return
+        }
         const id = firstOf(api, kind) ?? (kind === "camera" ? addCameraPanel(topics, app.profile.cameras.preferred) : kind === "plot" ? addPlot() : kind)
         api.act(id, "main")
     }
     // nothing to show: a phone starts on a camera
     useEffect(() => {
-        if (!shown) {
+        if (!target && !shown) {
             pick("camera")
         }
     }, [shown])
@@ -94,7 +108,14 @@ function PanelList({ app, api, wheel = false }: { app: ViewerApp; api: Workspace
     const tabs = cameraTabs(topics)
     const shownKey = shownKind === "camera" ? cameraPanels(panels).find((panel) => `camera:${panel.id}` === shown)?.key : undefined
     const shownLabel = tabs.length > 1 ? tabs.find((tab) => tab.topic.key === shownKey)?.label : undefined
-    const pickStream = (key: string) => api.act(showCameraTopic(shownKind === "camera" ? shown : firstOf(api, "camera"), key), "main")
+    const pickStream = (key: string) => {
+        if (target) {
+            // the mini view's camera, else another camera than the main view's, else a new one
+            target.show(showCameraTopic(shownKind === "camera" ? shown : api.ids.find((id) => kindOf(id) === "camera" && id !== main) ?? null, key))
+            return
+        }
+        api.act(showCameraTopic(shownKind === "camera" ? shown : firstOf(api, "camera"), key), "main")
+    }
     const options: ViewOption[] = [
         ...(tabs.length > 1 ? tabs.map((tab) => ({ key: `camera=${tab.topic.key}`, icon: "camera", label: tab.label, title: `${tab.topic.name} (${tab.topic.type})`, on: tab.topic.key === shownKey, choose: () => pickStream(tab.topic.key) })) : []),
         ...PANEL_KINDS.filter(({ kind }) => kind !== "camera" || tabs.length <= 1).map(({ kind, title, icon }) => ({ key: kind, icon, label: title, on: shownKind === kind, choose: () => pick(kind) })),

@@ -99,11 +99,12 @@ export function Panel({ id, title, icon, info, tools, children, className = "", 
             : null
     }
     const onStage = slot.zone === "stage"
-    const floating = slot.zone === "float"
-    const headless = api.mobile && onStage
+    // a phone's mini view is a picture, like its main view: no header, no resize corners
+    const floating = slot.zone === "float" && !slot.mini
+    const headless = api.mobile && (onStage || !!slot.mini)
     const states = panelActions(api.arrangement, id, { mobile: api.mobile })
     const fromControl = (target: EventTarget) => !!(target as HTMLElement).closest("button, select, input, label, textarea, [role=tab]")
-    const classes = ["lv-panel", `zone-${slot.zone}`, slot.collapsed ? "collapsed" : "", slot.hidden ? "hidden" : "", touched ? "touched" : "", headless ? "headless" : "", className]
+    const classes = ["lv-panel", `zone-${slot.zone}`, slot.collapsed ? "collapsed" : "", slot.hidden ? "hidden" : "", slot.mini ? "mini" : "", touched ? "touched" : "", headless ? "headless" : "", className]
     return (
         <section
             ref={element}

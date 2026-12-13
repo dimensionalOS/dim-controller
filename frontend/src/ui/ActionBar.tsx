@@ -10,6 +10,7 @@ import { actionButtons, addActionButton, removeActionButton, type RunResult, run
 import { callRpc, moduleHues, type RpcButton, rpcButtons, watchRpcButtons } from "../core/rpcButtons.ts"
 import type { ViewerApp } from "../core/app.ts"
 import { Icon } from "./icons.tsx"
+import { rememberRpc } from "./phoneLayout.ts"
 import type { WorkspaceApi } from "./Workspace.tsx"
 
 const HIDDEN_KEY = "lv.actionBar.hidden"
@@ -124,7 +125,11 @@ export function ActionBar({ api, app }: { api: WorkspaceApi; app: ViewerApp }) {
                             style={{ borderColor: `hsl(${hues.get(rpc.module)} 65% 55%)` }}
                             title={`${rpc.module}${rpc.doc ? `\n\n${rpc.doc}` : ""}`}
                             disabled={editing}
-                            onClick={() => run(rpcId(rpc), rpc.label, () => callRpc(rpc))}
+                            onClick={() => {
+                                // pressed on this device: a phone lists it between its sticks (ui/RpcShortcuts.tsx)
+                                rememberRpc(rpc)
+                                run(rpcId(rpc), rpc.label, () => callRpc(rpc))
+                            }}
                             data-testid="rpc-button"
                         >
                             {rpc.label}
