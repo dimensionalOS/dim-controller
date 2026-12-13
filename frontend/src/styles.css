@@ -1630,7 +1630,9 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .layout-sheet-name span { font-size: 11px; color: var(--dimos-desktop--primary--fg--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .layout-sheet-empty { margin: 4px 8px 8px; font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); }
 /* grown, the mini view comes over the top row too, so its × and ⇄ are never under a corner button */
-.mini-view.grown, .app.mobile:has(.mini-view.grown) .lv-panel.mini { z-index: 19; }
+/* the panel under, the mini view (its × ⇄ and wheel) over it: same z would let the later panel cover the controls */
+.app.mobile:has(.mini-view.grown) .lv-panel.mini { z-index: 19; }
+.mini-view.grown { z-index: 20; }
 /* landscape phone: each stick, its speed dial and the wheel over it sit against their own side, not centred in a half of the screen */
 @media (orientation: landscape) and (max-height: 520px) {
     .drive-hud.mobile > .stick-zone.left .dr-thumbstick-base { left: calc(var(--stick) / 2 + 12px); }
