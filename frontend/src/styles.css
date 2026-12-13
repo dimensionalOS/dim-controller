@@ -1723,11 +1723,11 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 @media (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .hud-center > .hud-note { order: -1; }
 }
-/* while a phone drives, everything but Clip that and the mini view fades back so the camera shows through; STOP stays easy to find */
+/* while a phone drives (or a finger is on a stick, moving or not), everything but Clip that and the mini view fades back so the camera shows through; STOP stays easy to find */
 .app.mobile :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed, .boost-button, .dr-thumbstick-base, .dr-thumbstick-label) { transition: opacity 0.3s; }
-.app.mobile:has(.drive-hud.mobile.moving) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed) { opacity: 0.15; }
-.app.mobile:has(.drive-hud.mobile.moving) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
-.app.mobile:has(.drive-hud.mobile.moving) .stop-button { opacity: 0.7; }
+.app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed) { opacity: 0.15; }
+.app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
+.app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) .stop-button { opacity: 0.7; }
 /* a portrait phone's RPC buttons: over the left stick's column, just above the drive controls (the wheel keeps the middle) */
 @media not all and (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .rpc-list { position: absolute; bottom: calc(100% + 8px); left: calc((100% - var(--hud-center)) / 4 - 70px); width: 140px; }
