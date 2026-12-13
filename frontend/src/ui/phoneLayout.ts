@@ -182,3 +182,9 @@ rpcHistory.subscribe(() => writeLocal(RPC_HISTORY_KEY, rpcHistory.get().pressed)
 export function rememberRpc(button: { module: string; name: string; label: string; doc?: string }) {
     rpcHistory.set({ pressed: addToHistory(rpcHistory.get().pressed, { module: button.module, name: button.name, label: button.label, doc: button.doc ?? "", at: Date.now() }) })
 }
+
+/** Every RPC button to offer: the ones pressed on this device first (newest first), then the running blueprint's others */
+export function rpcChoices<T extends { module: string; name: string; label: string }>(pressed: T[], running: T[]): T[] {
+    const seen = new Set(pressed.map(rpcKey))
+    return [...pressed, ...running.filter((button) => !seen.has(rpcKey(button)))]
+}

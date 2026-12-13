@@ -1,6 +1,6 @@
 // Settings → Customize layout on a phone: the sticks, STOP, FAST, the speed dials, the view wheel and the top row's
 // buttons drag anywhere (each kept as a shift from where it sits by default, a fraction of the screen, upright and on its
-// side apart: ui/phoneLayout.ts), and the RPC buttons pressed on this device can be put on the screen as their own
+// side apart: ui/phoneLayout.ts), and any of the running blueprint's RPC buttons can be put on the screen as their own
 // buttons, each in a colour from the theme's palette (or any colour). While it's on, a sheet over the whole screen takes
 // every touch, so nothing drives or calls an RPC; Done leaves it, Reset puts this orientation back as it was.
 import { type CSSProperties, type PointerEvent as ReactPointerEvent, useLayoutEffect, useState } from "react"
@@ -8,7 +8,7 @@ import { useStore } from "../core/store.ts"
 import { rpcButtons } from "../core/rpcButtons.ts"
 import { Icon } from "./icons.tsx"
 import { DRAG_SLOP } from "./panelDrag.ts"
-import { layoutCss, layoutEditing, MOVABLES, orientationNow, type Orientation, phoneLayout, placedHome, type PlacedRpc, type Point, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
+import { layoutCss, layoutEditing, MOVABLES, orientationNow, type Orientation, phoneLayout, placedHome, type PlacedRpc, type Point, rpcChoices, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
 
 /** the theme's palette slots a placed button can take */
 const PALETTE = Array.from({ length: 9 }, (_, index) => `palette-${index + 1}`)
@@ -53,6 +53,7 @@ export function LayoutEditor() {
     const layout = useStore(phoneLayout)
     const { pressed } = useStore(rpcHistory)
     const { buttons } = useStore(rpcButtons)
+    const choices = rpcChoices(pressed, buttons)
     const [handles, setHandles] = useState<Handle[]>([])
     const [orientation, setOrientation] = useState<Orientation>(orientationNow)
     const [sheet, setSheet] = useState(false)
@@ -184,12 +185,12 @@ export function LayoutEditor() {
             {sheet && (
                 <div className="layout-sheet" data-testid="layout-sheet">
                     <div className="layout-sheet-head">
-                        <b>Recent RPC buttons</b>
+                        <b>RPC buttons</b>
                         <button type="button" className="layout-sheet-close" aria-label="Close" onClick={() => setSheet(false)}><Icon name="close" size={15} /></button>
                     </div>
                     <div className="layout-sheet-list">
-                        {pressed.length === 0 && <p className="layout-sheet-empty">None yet: the RPC buttons you press (the action bar, bottom left) show up here.</p>}
-                        {pressed.map((rpc) => {
+                        {choices.length === 0 && <p className="layout-sheet-empty">None yet: the running blueprint has no RPC buttons.</p>}
+                        {choices.map((rpc) => {
                             const key = rpcKey(rpc)
                             const placed = placedKeys.has(key)
                             const running = buttons.some((button) => rpcKey(button) === key)

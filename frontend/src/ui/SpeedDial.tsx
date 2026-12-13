@@ -107,7 +107,7 @@ export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn
             </div>
             {shown && createPortal(
                 <div key={`${shown.what}-${shown.held}`} className={`speed-dial-overlay ${shown.what} ${shown.held ? "held" : "fading"}`} aria-live="polite">
-                    {shown.what === "hint" ? <span>← drag for {name} →</span> : <><b>{value.toFixed(2)}</b> <span>{unit}</span></>}
+                    {shown.what === "hint" ? <span>← drag for {name} →</span> : <><span className="speed-dial-title">{kind === "drive" ? "driving speed" : "turning speed"}</span><b>{value.toFixed(2)}</b> <span>{unit}</span></>}
                 </div>,
                 document.querySelector(".app") ?? document.body,
             )}

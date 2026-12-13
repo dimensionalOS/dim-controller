@@ -1,11 +1,11 @@
-// A phone's RPC buttons: the ones pressed on this device (the action bar's, newest first) as a list under the view wheel
+// A phone's RPC buttons: every one the running blueprint has (those pressed on this device first) as a list under the view wheel
 // between the thumb sticks, and any the user placed on the screen themselves (Settings → Customize layout, which takes
 // it out of the list). Only those the running blueprint has; a tap calls it with no arguments, as the action bar does,
 // and nothing ever calls one without a tap.
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react"
 import { useStore } from "../core/store.ts"
 import { callRpc, moduleHues, type RpcButton, rpcButtons } from "../core/rpcButtons.ts"
-import { fromFraction, layoutEditing, orientationNow, phoneLayout, placedHome, type PlacedRpc, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
+import { fromFraction, layoutEditing, orientationNow, phoneLayout, placedHome, type PlacedRpc, rpcChoices, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
 
 /** how long a pressed button shows how its call went */
 const OUTCOME_MS = 1500
@@ -32,13 +32,13 @@ function useRpcCalls() {
     return { state, call }
 }
 
-/** The pressed RPCs the running blueprint still has, minus the ones placed elsewhere on the screen: a list that scrolls, faded at an end only while there's more that way. */
+/** The running blueprint's RPCs, the pressed ones first, minus the ones placed elsewhere on the screen: a list that scrolls, faded at an end only while there's more that way. */
 export function RpcList() {
     const { buttons } = useStore(rpcButtons)
     const { pressed } = useStore(rpcHistory)
     const { rpcs: placed } = useStore(phoneLayout)
     const hues = moduleHues(buttons)
-    const items = pressed
+    const items = rpcChoices(pressed, buttons)
         .map((one) => buttons.find((button) => rpcKey(button) === rpcKey(one)))
         .filter((button): button is RpcButton => !!button && !placed.some((other) => rpcKey(other) === rpcKey(button)))
     const { state, call } = useRpcCalls()
