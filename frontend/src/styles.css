@@ -1561,7 +1561,8 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 /* the turn dial mirrors the drive dial: each knob on its outer side, the number toward the middle */
 .hud-speed.right .speed-dial { flex-direction: row-reverse; padding: 0 0 0 10px; }
 .hud-speed.right .speed-dial-ticks { left: auto; right: -2px; }
-.speed-dial-ticks .speed-dial-ring { fill: none; stroke: var(--dimos-desktop--primary--fg--accent); stroke-width: 1.2; opacity: 0.85; }
+/* the whole dial on a dark disc (not just its knob), so it reads over any camera picture */
+.speed-dial-ticks .speed-dial-ring { fill: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 72%, transparent); stroke: var(--dimos-desktop--primary--fg--accent); stroke-width: 1.2; opacity: 0.85; }
 .speed-dial-ticks line.on { stroke: var(--dimos-desktop--primary--fg--accent); opacity: 1; }
 .speed-dial-knob { position: relative; flex: none; width: 30px; height: 30px; margin: 6px; border-radius: 50%; box-sizing: border-box;
     background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 70%, transparent);
