@@ -5,7 +5,7 @@
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react"
 import { useStore } from "../core/store.ts"
 import { callRpc, moduleHues, type RpcButton, rpcButtons } from "../core/rpcButtons.ts"
-import { fromFraction, layoutEditing, orientationNow, phoneLayout, type PlacedRpc, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
+import { fromFraction, layoutEditing, orientationNow, phoneLayout, placedHome, type PlacedRpc, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
 
 /** how long a pressed button shows how its call went */
 const OUTCOME_MS = 1500
@@ -108,7 +108,7 @@ export function PlacedRpcs() {
             {rpcs.map((rpc: PlacedRpc, index) => {
                 const key = rpcKey(rpc)
                 const live = buttons.find((button) => rpcKey(button) === key)
-                const at = fromFraction(rpc.at[orientation] ?? { x: 0.5, y: 0.3 + (index % 6) * 0.07 }, screen)
+                const at = fromFraction(rpc.at[orientation] ?? placedHome(index), screen)
                 const now = state[key]
                 return (
                     <button

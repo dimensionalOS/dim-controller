@@ -8,7 +8,7 @@ import { useStore } from "../core/store.ts"
 import { rpcButtons } from "../core/rpcButtons.ts"
 import { Icon } from "./icons.tsx"
 import { DRAG_SLOP } from "./panelDrag.ts"
-import { layoutCss, layoutEditing, MOVABLES, orientationNow, type Orientation, phoneLayout, type PlacedRpc, type Point, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
+import { layoutCss, layoutEditing, MOVABLES, orientationNow, type Orientation, phoneLayout, placedHome, type PlacedRpc, type Point, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
 
 /** the theme's palette slots a placed button can take */
 const PALETTE = Array.from({ length: 9 }, (_, index) => `palette-${index + 1}`)
@@ -132,8 +132,7 @@ export function LayoutEditor() {
     const place = (rpc: { module: string; name: string; label: string }) => {
         const now = phoneLayout.get()
         const color = PALETTE[now.rpcs.length % PALETTE.length]
-        // each new one a row under the last, in the upper middle of the screen
-        phoneLayout.set({ ...now, rpcs: [...now.rpcs, { module: rpc.module, name: rpc.name, label: rpc.label, color, at: { [orientation]: { x: 0.5, y: 0.3 + (now.rpcs.length % 6) * 0.07 } } }] })
+        phoneLayout.set({ ...now, rpcs: [...now.rpcs, { module: rpc.module, name: rpc.name, label: rpc.label, color, at: { [orientation]: placedHome(now.rpcs.length) } }] })
     }
     const unplace = (key: string) => {
         const now = phoneLayout.get()

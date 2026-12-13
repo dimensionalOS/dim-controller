@@ -41,8 +41,13 @@ export interface MiniState {
 }
 
 export const MINI_KEY = "lv.phone.mini"
-/** where the diamond starts: right of the middle, a little under the top buttons */
-export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.9, y: 0.3 } }
+/** where the diamond starts: upright, at the right under the top buttons; on its side, over the left stick (the wheel is over the right one) */
+export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.12, y: 0.3 } }
+
+/** a placed RPC button's height and the gap under it (styles.css .rpc-placed: 36px tall) */
+const PLACED_ROW_PX = 44
+/** where a placed RPC button sits until it's dragged: the upper middle, the nth a row under the one before */
+export const placedHome = (index: number): Point => ({ x: 0.5, y: 0.3 + (index % 6) * PLACED_ROW_PX / (typeof innerHeight === "number" && innerHeight > 0 ? innerHeight : 800) })
 
 export function normalizeMini(saved: unknown): MiniState {
     const value = (saved && typeof saved === "object" ? saved : {}) as Partial<MiniState>
