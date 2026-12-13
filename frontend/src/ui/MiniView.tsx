@@ -16,14 +16,16 @@ import { phonePanel, type Rect } from "./workspace.ts"
 
 /** how long the grown mini view waits, untouched, before it shrinks back */
 const GROWN_MS = 4000
+/** a finger tap wobbles more than a mouse click: under this many px it is still a tap, not a drag */
+const TOUCH_TAP_SLOP = 12
 /** the diamond's box (its square turned 45°: its corners touch this box's edges) */
 const DIAMOND = 34
 
 /** the mini view's size: a 4:3 picture, small or grown, that fits the screen it's on */
 function miniSize(bounds: Rect, grown: boolean) {
     const width = grown
-        ? Math.min(bounds.width * 0.66, 340, bounds.height * 0.72 * 4 / 3)
-        : Math.max(112, Math.min(bounds.width * 0.36, 200, bounds.height * 0.34 * 4 / 3))
+        ? Math.min(bounds.width * 0.56, 300, bounds.height * 0.6 * 4 / 3)
+        : Math.max(96, Math.min(bounds.width * 0.27, 160, bounds.height * 0.26 * 4 / 3))
     return { width, height: width * 3 / 4 }
 }
 
@@ -129,7 +131,11 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         if (!center || (event.target as HTMLElement).closest(".mini-controls")) {
             return
         }
-        event.currentTarget.setPointerCapture(event.pointerId)
+        try {
+            event.currentTarget.setPointerCapture(event.pointerId)
+        } catch {
+            // a pointer the browser no longer tracks: the drag still works while it stays over the mini view
+        }
         drag.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, center, moved: false }
         setTouchedAt(event.timeStamp)
     }
@@ -142,7 +148,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         if (!now || now.pointer !== event.pointerId) {
             return
         }
-        now.moved ||= Math.hypot(event.clientX - now.start.x, event.clientY - now.start.y) >= DRAG_SLOP
+        now.moved ||= Math.hypot(event.clientX - now.start.x, event.clientY - now.start.y) >= (event.pointerType === "touch" ? TOUCH_TAP_SLOP : DRAG_SLOP)
         const box = now.moved ? dragged(event) : null
         if (box) {
             for (const element of [event.currentTarget, shownId ? document.querySelector<HTMLElement>(`.lv-panel.mini[data-panel="${CSS.escape(shownId)}"]`) : null]) {
