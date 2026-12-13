@@ -32,8 +32,10 @@ export const fromFraction = (fraction: Point, bounds: Rect): Point => ({ x: boun
 // ---- the mini view ----
 
 export interface MiniState {
-    /** the diamond (false) or the mini view (true) */
+    /** the diamond (false) or the mini view (true): open from the start, until the user first closes it with × */
     open: boolean
+    /** the user closed it with × at least once: it no longer opens by itself */
+    dismissed: boolean
     /** the panel the mini view shows (null: it picks one that isn't the main view) */
     id: string | null
     /** the diamond's / mini view's centre, a fraction of the screen, for each way the phone is held */
@@ -58,7 +60,8 @@ export function normalizeMini(saved: unknown): MiniState {
             at[orientation] = { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) }
         }
     }
-    return { open: value.open === true, id: typeof value.id === "string" ? value.id : null, at }
+    const dismissed = value.dismissed === true
+    return { open: typeof value.open === "boolean" ? value.open : !dismissed, dismissed, id: typeof value.id === "string" ? value.id : null, at }
 }
 
 export const miniView = new Store<MiniState>(normalizeMini(readLocal(MINI_KEY, null)))

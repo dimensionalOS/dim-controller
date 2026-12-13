@@ -18,7 +18,10 @@ Deno.test("a place as a fraction of the screen and back", () => {
 })
 
 Deno.test("saved mini state and layout are made safe", () => {
-    assertEquals(normalizeMini({ open: "yes", id: 3, at: { portrait: { x: 2, y: 0.5 }, landscape: "no" } }), { open: false, id: null, at: { portrait: { x: 1, y: 0.5 } } })
+    // a bad open falls back to the default: open until the user has closed it with ×
+    assertEquals(normalizeMini({ open: "yes", id: 3, at: { portrait: { x: 2, y: 0.5 }, landscape: "no" } }), { open: true, dismissed: false, id: null, at: { portrait: { x: 1, y: 0.5 } } })
+    assertEquals(normalizeMini({ dismissed: true }), { open: false, dismissed: true, id: null, at: {} })
+    assertEquals(normalizeMini(null).open, true)
     const layout = normalizeLayout({ moved: { portrait: { stop: { x: 0.1, y: -0.2 }, bogus: { x: 1, y: 1 } } }, rpcs: [{ module: "a", name: "b", color: "red" }, { module: "a", name: "b" }] })
     assertEquals(layout.moved, { portrait: { stop: { x: 0.1, y: -0.2 } }, landscape: {} })
     assertEquals(layout.rpcs.map((rpc) => [rpc.label, rpc.color]), [["b", "palette-1"]])

@@ -93,14 +93,16 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
                 miniView.update({ id: next })
             }
         }
-    }, [state.open, state.id, main, api.ids.join("|")])
+    }, [state.open, state.id, main, api.ids.join("|"), topics.length])
+    // opened by itself (never closed with ×) it waits as the diamond until it has something other than the main view to show
+    const showing = state.open && (state.dismissed || (!!state.id && state.id !== main && api.ids.includes(state.id)))
 
     const center = bounds ? fromFraction(state.at[orientation] ?? MINI_HOME[orientation], bounds) : null
     // laid out at its small size always; grown is a scale (and a shift to stay on screen) of that box, so the panel inside
     // never re-lays out
-    const size = bounds ? (state.open ? miniSize(bounds, false) : { width: DIAMOND, height: DIAMOND }) : null
+    const size = bounds ? (showing ? miniSize(bounds, false) : { width: DIAMOND, height: DIAMOND }) : null
     const rect = bounds && center && size ? boxAround(center, size, bounds) : null
-    const grownRect = bounds && center && rect && state.open && grown ? boxAround(center, miniSize(bounds, true), bounds) : null
+    const grownRect = bounds && center && rect && showing && grown ? boxAround(center, miniSize(bounds, true), bounds) : null
     const scale = grownRect && rect ? grownRect.width / rect.width : 1
     const shift = grownRect && rect ? { x: grownRect.x + grownRect.width / 2 - (rect.x + rect.width / 2), y: grownRect.y + grownRect.height / 2 - (rect.y + rect.height / 2) } : { x: 0, y: 0 }
     // the panel in the mini view takes the same transform (styles.css .lv-panel.mini reads it from the page)
@@ -109,7 +111,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         root.setProperty("--mini-transform", `translate(${shift.x}px, ${shift.y}px) scale(${scale})`)
         root.setProperty("--mini-scale", String(scale))
     }, [shift.x, shift.y, scale])
-    const shownId = state.open && state.id && state.id !== main ? state.id : null
+    const shownId = showing && state.id && state.id !== main ? state.id : null
 
     // the workspace places the mini view's panel in this box
     useEffect(() => {
@@ -143,10 +145,10 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         }
     }, [grown, touchedAt])
     useEffect(() => {
-        if (!state.open) {
+        if (!showing) {
             setGrown(false)
         }
-    }, [state.open])
+    }, [showing])
 
     // a drag moves it (the panel's box follows by hand while the finger is down: no re-layout per move), a tap acts
     const drag = useRef<{ pointer: number; start: Point; center: Point; moved: boolean; box: Rect | null } | null>(null)
@@ -208,8 +210,8 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             return
         }
         setTouchedAt(event.timeStamp)
-        if (!state.open) {
-            miniView.update({ open: true })
+        if (!showing) {
+            miniView.update({ open: true, dismissed: true })
         } else {
             setGrown(!grown)
         }
@@ -225,7 +227,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             const y = Math.min(stage.bottom - margin, Math.max(stage.top + margin, center.y))
             at[orientation] = toFraction({ x, y }, bounds)
         }
-        miniView.update({ open: false, at, id: null })
+        miniView.update({ open: false, dismissed: true, at, id: null })
     }
     const swap = () => {
         if (shownId && main) {
@@ -239,7 +241,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     return (
         <>
             <div ref={boundsElement} className="mini-bounds" aria-hidden />
-            {!state.open
+            {!showing
                 ? (
                     <button type="button" className="mini-diamond" style={box} aria-label="Mini view" title="Mini view: tap to open, drag to move" data-testid="mini-diamond" {...handlers}>
                         <span className="mini-diamond-shape" />
