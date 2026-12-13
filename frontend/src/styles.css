@@ -1668,3 +1668,10 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .app .drive-hud.mobile .dr-thumbstick-label { top: 13%; bottom: auto; left: 0; right: 0; width: auto; text-align: center; font-size: 10px; letter-spacing: 0.14em; opacity: 0.7; pointer-events: none; }
 /* a phone has no action bar: its RPC buttons are the list under the wheel (ui/RpcShortcuts.tsx); the bar stays mounted, hidden, as it keeps the list of RPCs up to date */
 .app.mobile .action-bar { display: none; }
+/* grown, the mini view dims its picture and lays its three controls out across the middle, evenly spread and easy to hit: × · wheel · ⇄ */
+.mini-view.grown .mini-controls { display: flex; align-items: center; justify-content: space-evenly; border-radius: inherit;
+    background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 55%, transparent); }
+.mini-view.grown .mini-button { position: static; width: 44px; height: 44px; flex: none; }
+.mini-view.grown .mini-button.close { order: 0; }
+.mini-view.grown .mini-wheel { position: static; order: 1; translate: none; width: min(46%, 150px); flex: none; }
+.mini-view.grown .mini-button.swap { order: 2; }
