@@ -87,12 +87,9 @@ export const MOVABLES: Movable[] = [
     { key: "speed-left", label: "Driving speed", selector: ".drive-hud.mobile > .hud-speed.left" },
     { key: "speed-right", label: "Turning speed", selector: ".drive-hud.mobile > .hud-speed.right" },
     { key: "wheel", label: "View wheel", selector: ".drive-hud.mobile .hud-panel-wheel" },
-    { key: "panels", label: "Panels", selector: ".phone-corners > .view-switch" },
-    { key: "search", label: "Search", selector: '.phone-corners > [data-testid="open-palette"]' },
-    { key: "goto", label: "Go to", selector: ".phone-corners > .go-to-named" },
-    { key: "record", label: "Record", selector: ".phone-corners > .record-control" },
-    { key: "settings", label: "Settings", selector: '.phone-corners > [data-testid="open-settings"]' },
-    { key: "chips", label: "Status chips", selector: ".phone-corners > .corner-chips" },
+    { key: "clip", label: "Clip that", selector: ".drive-hud.mobile .clip-that-button" },
+    { key: "rpc-list", label: "RPC buttons", selector: '.drive-hud.mobile [data-testid="rpc-list"]' },
+    // (the top row stays where it is: it isn't customizable)
 ]
 
 /** An RPC button the user put on the screen: one tap calls it (with no arguments, as the action bar does). */

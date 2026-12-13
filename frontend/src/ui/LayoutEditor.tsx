@@ -1,5 +1,5 @@
-// Settings → Customize layout on a phone: the sticks, STOP, FAST, the speed dials, the view wheel and the top row's
-// buttons drag anywhere (each kept as a shift from where it sits by default, a fraction of the screen, upright and on its
+// Settings → Customize layout on a phone: the sticks, STOP, FAST, Clip that, the speed dials, the view wheel and the
+// RPC list drag anywhere (the top row stays put) (each kept as a shift from where it sits by default, a fraction of the screen, upright and on its
 // side apart: ui/phoneLayout.ts), and any of the running blueprint's RPC buttons can be put on the screen as their own
 // buttons, each in a colour from the theme's palette (or any colour). While it's on, a sheet over the whole screen takes
 // every touch, so nothing drives or calls an RPC; Done leaves it, Reset puts this orientation back as it was.
