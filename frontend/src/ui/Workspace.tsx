@@ -7,6 +7,7 @@ import { persistentStore, Store, useStore } from "../core/store.ts"
 import { type PanelAction } from "./commands.ts"
 import { PHONE_LANDSCAPE } from "./useMobile.ts"
 import { miniSlot } from "./phoneLayout.ts"
+import { kindOf } from "./panelCatalog.ts"
 import { startHeaderDrag, startPointerDrag } from "./panelDrag.ts"
 import { Button } from "dimos-react"
 import { Icon } from "./icons.tsx"
@@ -23,6 +24,7 @@ import {
     locate,
     movePanel,
     normalizeArrangement,
+    phonePanel,
     placePanel,
     type Placement,
     popOut,
@@ -130,7 +132,8 @@ export function useWorkspace(ids: string[], mobile: boolean): WorkspaceApi {
     }, [arrangement, saved])
     const view = useStore(workspaceView)
     // focus (desktop) hides the rails; the main view still ends at the bar (it's opaque: nothing of the view hides under it)
-    const frame = useFrame(mobile)
+    // on its side a phone's camera runs under the see-through top row; every other view starts below it
+    const frame = useFrame(mobile, kindOf(phonePanel(arrangement) ?? "") === "camera")
     // a phone's mini view (ui/MiniView.tsx) shows one more panel, live, in its own box
     const { slot: mini } = useStore(miniSlot)
     const layout = layoutWorkspace(arrangement, frame, view, mobile ? mini : null)
@@ -212,7 +215,7 @@ export function useWorkspace(ids: string[], mobile: boolean): WorkspaceApi {
 }
 
 /** The window as the workspace sees it: above the bar along the bottom (a phone: above the thumb sticks). */
-function useFrame(mobile: boolean): Frame {
+function useFrame(mobile: boolean, cameraMain: boolean): Frame {
     const [, setTick] = useState(0)
     // the bars whose size the frame follows: each observed once it's on the page
     const bars = useRef<{ observer: ResizeObserver; watched: Set<Element> } | null>(null)
@@ -233,7 +236,7 @@ function useFrame(mobile: boolean): Frame {
     }, [])
     // desktop: above the action dock; a phone: above the thumb sticks, so the main view is never under a thumb, except
     // on its side, where the sticks lie over a full-screen main view (a game pad's look)
-    const frame = measureFrame(mobile)
+    const frame = measureFrame(mobile, cameraMain)
     // the bars and sticks render in the same pass as the panels, so they may only now be on the page: after each render
     // they're observed, measured again, and if the frame moved it's laid out again before the browser paints
     const measured = JSON.stringify(frame)
@@ -246,7 +249,7 @@ function useFrame(mobile: boolean): Frame {
                 }
             }
         }
-        if (JSON.stringify(measureFrame(mobile)) !== measured) {
+        if (JSON.stringify(measureFrame(mobile, cameraMain)) !== measured) {
             setTick((tick) => tick + 1)
         }
     })
@@ -254,7 +257,7 @@ function useFrame(mobile: boolean): Frame {
 }
 
 /** the window as the workspace sees it, read from the page now */
-function measureFrame(mobile: boolean): Frame {
+function measureFrame(mobile: boolean, cameraMain = false): Frame {
     const root = getComputedStyle(document.documentElement)
     const px = (name: string, fallback: number) => {
         const value = parseFloat(root.getPropertyValue(name))
@@ -262,13 +265,16 @@ function measureFrame(mobile: boolean): Frame {
     }
     const height = innerHeight
     const underSticks = mobile && matchMedia(PHONE_LANDSCAPE).matches
+    const barBottom = mobile ? document.querySelector(".phone-corners")?.getBoundingClientRect().bottom ?? 0 : 0
+    // a camera under the top row keeps its tools below it (styles.css)
+    document.documentElement.style.setProperty("--phone-bar-bottom", `${barBottom}px`)
     const dock = mobile && !underSticks ? document.querySelector(".drive-hud.mobile")?.getBoundingClientRect().top : undefined
     return {
         // a phone: the page sits between what covers its sides (styles.css --side-left / right)
         width: document.querySelector(".app")?.getBoundingClientRect().width ?? innerWidth,
         height,
         // a phone: the panels start below its corner buttons (on its side they run under them, which are see-through there); desktop: at the top, down to the bar along the bottom
-        top: mobile && !underSticks ? document.querySelector(".phone-corners")?.getBoundingClientRect().bottom ?? 0 : 0,
+        top: mobile && !(underSticks && cameraMain) ? barBottom : 0,
         bottom: dock ?? (!mobile ? document.querySelector(".main-bar")?.getBoundingClientRect().top : undefined) ?? height - px("--dim-inset-bottom", 0),
         mobile,
         gap: px("--lv-panel-gap", 0),
