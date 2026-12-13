@@ -15,6 +15,7 @@ import { DriveKeyboardFold, DrivePanel, DriveProfileFold } from "./DrivePanel.ts
 import { SettingsFold, SettingsGroup, SettingsLink } from "./SettingsGroup.tsx"
 import { useWorkspaceApi } from "./Workspace.tsx"
 import { layoutEditing } from "./phoneLayout.ts"
+import { phonePanel } from "./workspace.ts"
 import { LAYOUT_SUFFIX, pickLayoutFile, saveLayoutFile } from "../core/layoutFiles.ts"
 import { rendering } from "../core/render/rendering.ts"
 import { StylePicker } from "./StylePicker.tsx"
@@ -57,8 +58,10 @@ export function SettingsPanel({ app }: { app: ViewerApp }) {
             <SettingsGroup title="Layout" data-layout-files="">
                 {api.mobile && <SettingsLink icon="move" label="Customize layout" note="drag the sticks, buttons and wheel anywhere; put RPC buttons on the screen" data-testid="customize-layout" onClick={() => {
                     // the main view comes back (not Settings) so what's moved is seen over it
-                    const back = api.arrangement.previousStage && api.arrangement.previousStage !== "settings" ? api.arrangement.previousStage : api.ids.find((id) => id.startsWith("camera:")) ?? "scene"
-                    api.act(back, "main")
+                    if (phonePanel(api.arrangement) === "settings") {
+                        const back = api.arrangement.previousStage && api.arrangement.previousStage !== "settings" ? api.arrangement.previousStage : api.ids.find((id) => id.startsWith("camera:")) ?? "scene"
+                        api.act(back, "main")
+                    }
                     layoutEditing.set({ on: true })
                 }} />}
                 <SettingsLink icon="download" label="Save layout" note={`panels, cameras and plots as a ${LAYOUT_SUFFIX} file`} onClick={() => saveLayoutFile()} />

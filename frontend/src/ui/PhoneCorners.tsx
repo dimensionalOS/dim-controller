@@ -21,6 +21,8 @@ import { cameraTabs } from "../core/cameraChoice.ts"
 import { addPlot } from "./PlotPanel.tsx"
 import { Store, useStore } from "../core/store.ts"
 import { usePhoneLandscape } from "./useMobile.ts"
+import { SettingsPanel } from "./SettingsPanel.tsx"
+import { layoutEditing } from "./phoneLayout.ts"
 
 /** Where a portrait phone's panel list goes instead of the corner: the column between the thumb sticks (ui/DriveHud.tsx sets it while it's shown). */
 export const panelWheelSlot = new Store<{ element: HTMLElement | null }>({ element: null })
@@ -28,6 +30,14 @@ export const panelWheelSlot = new Store<{ element: HTMLElement | null }>({ eleme
 export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     const shown = phonePanel(api.arrangement)
     const slot = useStore(panelWheelSlot).element
+    const [settings, setSettings] = useState(false)
+    // Customize layout (from Settings) shows the screen it edits
+    const { on: editing } = useStore(layoutEditing)
+    useEffect(() => {
+        if (editing) {
+            setSettings(false)
+        }
+    }, [editing])
     return (
         // the panel list in the wheel (between the sticks, or over the right one on its side) leaves the top row to the buttons
         <div className={`phone-corners${slot ? " wheeled" : ""}`} data-testid="phone-corners">
@@ -38,9 +48,22 @@ export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }
             <Button className="dr-btn--icon corner-button" aria-label="Command palette" title="Command palette (/)" onClick={() => openOverlay("palette")} data-testid="open-palette">
                 <Icon name="search" size={17} />
             </Button>
-            <Button className="dr-btn--icon corner-button" pressed={shown === "settings"} aria-label="Settings" title="Settings" data-testid="open-settings" onClick={() => api.act(shown === "settings" ? api.arrangement.previousStage ?? firstOf(api, "camera") ?? "settings" : "settings", "main")}>
+            <Button className="dr-btn--icon corner-button" pressed={settings} aria-label="Settings" title="Settings" data-testid="open-settings" onClick={() => setSettings(true)}>
                 <Icon name="settings" size={18} />
             </Button>
+            {/* Settings fill the screen over everything, leaving the views as they were */}
+            {settings && createPortal(
+                <div className="phone-settings" role="dialog" aria-label="Settings" data-testid="phone-settings">
+                    <header>
+                        <h2>Settings</h2>
+                        <Button className="dr-btn--icon" aria-label="Close settings" onClick={() => setSettings(false)}>
+                            <Icon name="close" size={18} />
+                        </Button>
+                    </header>
+                    <div className="panel-body"><SettingsPanel app={app} /></div>
+                </div>,
+                document.body,
+            )}
         </div>
     )
 }
