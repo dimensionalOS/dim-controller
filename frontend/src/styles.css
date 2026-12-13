@@ -1504,11 +1504,11 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .mini-diamond:active .mini-diamond-shape { scale: 1.15; }
 /* the panel in the mini view: rounded, lifted, no header or tools (a tap on it acts on the mini view, not the panel) */
 .app.mobile .lv-panel.mini { z-index: 16; border: 0; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); box-shadow: var(--dimos-desktop--effect--shadow-lg);
-    transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; animation: mini-fade-in 0.2s ease-out; }
+    transition: transform 0.18s ease-out; animation: mini-fade-in 0.2s ease-out; }
 .app.mobile .lv-panel.mini :is(.panel-tools, .panel-chrome, .panel-resize, .dr-scene-viewcube, .drive-hint, .stage-message) { display: none !important; }
 .app.mobile .lv-panel.mini .scene-waiting { font-size: 11px; }
 .mini-view { position: absolute; z-index: 17; box-sizing: border-box; border-radius: var(--dimos-desktop--effect--radius-lg, 14px); touch-action: none; cursor: grab;
-    transition: left 0.18s ease-out, top 0.18s ease-out, width 0.18s ease-out, height 0.18s ease-out; -webkit-tap-highlight-color: transparent; }
+    transition: transform 0.18s ease-out; -webkit-tap-highlight-color: transparent; }
 .mini-view.empty { display: grid; place-items: center; background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 60%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur); }
 .mini-empty { font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); pointer-events: none; }
 .mini-dragging, .lv-panel.mini.mini-dragging { transition: none; }
@@ -1677,3 +1677,7 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .mini-view.grown .mini-button.close { order: 0; }
 .mini-view.grown .mini-wheel { position: static; order: 1; translate: none; width: min(46%, 150px); flex: none; }
 .mini-view.grown .mini-button.swap { order: 2; }
+/* grown is a transform of the small box (no re-layout of the panel): both take the page's --mini-transform (ui/MiniView.tsx) */
+.app.mobile .lv-panel.mini, .mini-view { transform: var(--mini-transform, none); transform-origin: center; }
+/* its controls are laid out at the grown size and scaled back down by the same factor, so they stay their own size and crisp */
+.mini-view.grown .mini-controls { inset: auto; left: 0; top: 0; width: calc(100% * var(--mini-scale, 1)); height: calc(100% * var(--mini-scale, 1)); transform: scale(calc(1 / var(--mini-scale, 1))); transform-origin: 0 0; }

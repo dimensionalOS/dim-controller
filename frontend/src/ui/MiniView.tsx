@@ -84,8 +84,19 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     }, [state.open, state.id, main, api.ids.join("|")])
 
     const center = bounds ? fromFraction(state.at[orientation] ?? MINI_HOME[orientation], bounds) : null
-    const size = bounds ? (state.open ? miniSize(bounds, grown) : { width: DIAMOND, height: DIAMOND }) : null
+    // laid out at its small size always; grown is a scale (and a shift to stay on screen) of that box, so the panel inside
+    // never re-lays out
+    const size = bounds ? (state.open ? miniSize(bounds, false) : { width: DIAMOND, height: DIAMOND }) : null
     const rect = bounds && center && size ? boxAround(center, size, bounds) : null
+    const grownRect = bounds && center && rect && state.open && grown ? boxAround(center, miniSize(bounds, true), bounds) : null
+    const scale = grownRect && rect ? grownRect.width / rect.width : 1
+    const shift = grownRect && rect ? { x: grownRect.x + grownRect.width / 2 - (rect.x + rect.width / 2), y: grownRect.y + grownRect.height / 2 - (rect.y + rect.height / 2) } : { x: 0, y: 0 }
+    // the panel in the mini view takes the same transform (styles.css .lv-panel.mini reads it from the page)
+    useEffect(() => {
+        const root = document.documentElement.style
+        root.setProperty("--mini-transform", `translate(${shift.x}px, ${shift.y}px) scale(${scale})`)
+        root.setProperty("--mini-scale", String(scale))
+    }, [shift.x, shift.y, scale])
     const shownId = state.open && state.id && state.id !== main ? state.id : null
 
     // the workspace places the mini view's panel in this box
