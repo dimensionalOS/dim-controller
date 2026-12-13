@@ -3,7 +3,7 @@
 // that grows it and shows its options (× back to the diamond, the panel wheel for what it shows, ⇄ to trade places with
 // the main view); a tap outside it, or a few quiet seconds, shrinks it back. Where it sits and what it shows are kept on
 // this device (ui/phoneLayout.ts), apart for a phone held upright and on its side.
-import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import { Icon } from "./icons.tsx"
@@ -127,6 +127,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
 
     // a drag moves it (the panel's box follows by hand while the finger is down: no re-layout per move), a tap acts
     const drag = useRef<{ pointer: number; start: Point; center: Point; moved: boolean } | null>(null)
+    const justDragged = useRef(false)
     const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
         if (!center || (event.target as HTMLElement).closest(".mini-controls")) {
             return
@@ -170,8 +171,16 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         const box = now.moved ? dragged(event) : null
         if (box && bounds) {
             miniView.update({ at: { ...miniView.get().at, [orientation]: toFraction({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, bounds) } })
+            justDragged.current = true
+        }
+    }
+    // a tap acts on the click (a phone's WebView can cancel the pointer of a tap, but still clicks); a drag's click is ignored
+    const onClick = (event: ReactMouseEvent<HTMLElement>) => {
+        if (justDragged.current || (event.target as HTMLElement).closest(".mini-controls")) {
+            justDragged.current = false
             return
         }
+        setTouchedAt(event.timeStamp)
         if (!state.open) {
             miniView.update({ open: true })
         } else {
@@ -190,7 +199,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         }
         setTouchedAt(performance.now())
     }
-    const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel }
+    const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClick }
     const box = rect ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height } : { visibility: "hidden" as const }
     return (
         <>

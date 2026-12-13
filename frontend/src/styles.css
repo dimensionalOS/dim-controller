@@ -1575,7 +1575,8 @@ html[data-dr-square] .speed-dial-knob { border-radius: 50% !important; }
 /* the speed in big numbers in the middle of the screen while a dial turns (and the tap's hint), fading after */
 .speed-dial-overlay { position: absolute; left: 0; right: 0; top: 34%; z-index: 40; display: flex; justify-content: center; align-items: baseline; gap: 8px; pointer-events: none;
     color: var(--dimos-desktop--primary--fg--normal); text-shadow: 0 2px 12px var(--dimos-desktop--primary--bg--page), 0 0 2px var(--dimos-desktop--primary--bg--page); }
-.speed-dial-overlay.value { flex-wrap: wrap; }
+.speed-dial-overlay.value { flex-direction: column; align-items: center; gap: 2px; }
+.speed-dial-overlay.value .speed-dial-line { display: flex; align-items: baseline; gap: 8px; }
 .speed-dial-overlay.value .speed-dial-title { flex: 1 0 100%; text-align: center; font: 700 24px var(--dimos-desktop--font--body); letter-spacing: 0.04em; color: var(--dimos-desktop--primary--fg--normal); }
 .speed-dial-overlay.value b { font: 700 64px/1 var(--dimos-desktop--font--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .speed-dial-overlay.value span { font: 600 20px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); }

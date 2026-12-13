@@ -1,6 +1,6 @@
 // A phone's speed under each thumb stick as a dial: a small knob with ticks around it. A drag left or right turns it
-// (down or up, in the same 0.05 steps and limits as Settings' − / +), showing the speed big in the middle of the screen
-// while the finger is down; a tap only says how to use it. Faint while idle, like the rest of the HUD.
+// (down or up, in Settings' 0.05 steps, never below 0.05 and with no top), showing the speed big in the middle of the
+// screen while the finger is down (driving in mph and kph, turning in degrees a second); a tap only says how to use it. Faint while idle, like the rest of the HUD.
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
@@ -9,8 +9,12 @@ import { DRAG_SLOP } from "./panelDrag.ts"
 
 // the same grid as Settings' steppers (ui/DrivePanel.tsx SpeedStepper)
 const MIN = 0.05
-const MAX = 3
+/** the speed at which the knob has gone round its sweep once (it keeps turning past it: there is no top speed) */
+const SWEEP_AT = 3
 const STEP = 0.05
+const MPH_PER_MS = 2.236936
+const KPH_PER_MS = 3.6
+const DEGREES_PER_RADIAN = 180 / Math.PI
 /** how far a finger moves sideways for one step */
 const PX_PER_STEP = 7
 /** the knob's sweep: from the bottom left round the top to the bottom right */
@@ -21,8 +25,8 @@ const LINGER_MS = 1200
 /** how long the "drag for …" hint stays after a tap: long enough to read */
 const HINT_MS = 3000
 
-const snap = (value: number) => Math.min(MAX, Math.max(MIN, MIN + Math.round((value - MIN) / STEP) * STEP))
-const angleOf = (value: number) => -SWEEP_DEGREES / 2 + SWEEP_DEGREES * (Math.min(MAX, Math.max(MIN, value)) - MIN) / (MAX - MIN)
+const snap = (value: number) => Math.max(MIN, MIN + Math.round((value - MIN) / STEP) * STEP)
+const angleOf = (value: number) => -SWEEP_DEGREES / 2 + SWEEP_DEGREES * (Math.max(MIN, value) - MIN) / (SWEEP_AT - MIN)
 
 export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn" }) {
     const settings = useStore(app.drive.settings)
@@ -51,7 +55,6 @@ export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn
                 tabIndex={0}
                 aria-label={kind === "drive" ? "Driving speed" : "Turning speed"}
                 aria-valuemin={MIN}
-                aria-valuemax={MAX}
                 aria-valuenow={Number(value.toFixed(2))}
                 aria-valuetext={label}
                 title={`${label}: drag left or right to change`}
@@ -107,7 +110,21 @@ export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn
             </div>
             {shown && createPortal(
                 <div key={`${shown.what}-${shown.held}`} className={`speed-dial-overlay ${shown.what} ${shown.held ? "held" : "fading"}`} aria-live="polite">
-                    {shown.what === "hint" ? <span>← drag for {name} →</span> : <><span className="speed-dial-title">{kind === "drive" ? "driving speed" : "turning speed"}</span><b>{value.toFixed(2)}</b> <span>{unit}</span></>}
+                    {shown.what === "hint"
+                        ? <span>← drag for {name} →</span>
+                        : (
+                            <>
+                                <span className="speed-dial-title">{kind === "drive" ? "driving speed" : "turning speed"}</span>
+                                {kind === "drive"
+                                    ? (
+                                        <>
+                                            <span className="speed-dial-line"><b>{(value * MPH_PER_MS).toFixed(1)}</b> <span>mph</span></span>
+                                            <span className="speed-dial-line"><b>{(value * KPH_PER_MS).toFixed(1)}</b> <span>kph</span></span>
+                                        </>
+                                    )
+                                    : <span className="speed-dial-line"><b>{Math.round(value * DEGREES_PER_RADIAN)}</b> <span>°/s</span></span>}
+                            </>
+                        )}
                 </div>,
                 document.querySelector(".app") ?? document.body,
             )}
