@@ -1727,10 +1727,6 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed) { opacity: 0.15; }
 .app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
 .app.mobile:is(:has(.drive-hud.mobile.moving), :has(.stick-zone.dr-thumbstick--active)) .stop-button { opacity: 0.7; }
-/* a portrait phone's RPC buttons: over the left stick's column, just above the drive controls (the wheel keeps the middle) */
-@media not all and (orientation: landscape) and (max-height: 520px) {
-    .app .drive-hud.mobile .rpc-list { position: absolute; bottom: calc(100% + 8px); left: calc((100% - var(--hud-center)) / 4 - 70px); width: 140px; }
-}
 /* on its side each stick's touch zone is only as wide as the stick (and a margin), against its side: the rest of the view pans and orbits the 3D */
 @media (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile > .stick-zone { width: calc(var(--stick) + 36px); }
