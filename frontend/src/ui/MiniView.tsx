@@ -126,7 +126,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     }, [state.open])
 
     // a drag moves it (the panel's box follows by hand while the finger is down: no re-layout per move), a tap acts
-    const drag = useRef<{ pointer: number; start: Point; center: Point; moved: boolean } | null>(null)
+    const drag = useRef<{ pointer: number; start: Point; center: Point; moved: boolean; box: Rect | null } | null>(null)
     const justDragged = useRef(false)
     const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
         if (!center || (event.target as HTMLElement).closest(".mini-controls")) {
@@ -137,7 +137,9 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         } catch {
             // a pointer the browser no longer tracks: the drag still works while it stays over the mini view
         }
-        drag.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, center, moved: false }
+        drag.current = { pointer: event.pointerId, start: { x: event.clientX, y: event.clientY }, center, moved: false, box: null }
+        // a finger's drag ends with no click: the next touch starts fresh, so its tap isn't taken for a drag's
+        justDragged.current = false
         setTouchedAt(event.timeStamp)
     }
     const dragged = (event: ReactPointerEvent<HTMLElement>) => {
@@ -152,6 +154,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         now.moved ||= Math.hypot(event.clientX - now.start.x, event.clientY - now.start.y) >= (event.pointerType === "touch" ? TOUCH_TAP_SLOP : DRAG_SLOP)
         const box = now.moved ? dragged(event) : null
         if (box) {
+            now.box = box
             for (const element of [event.currentTarget, shownId ? document.querySelector<HTMLElement>(`.lv-panel.mini[data-panel="${CSS.escape(shownId)}"]`) : null]) {
                 if (element) {
                     element.style.left = `${box.x}px`
@@ -161,14 +164,15 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             }
         }
     }
-    const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
+    // the drag's end, a release or a cancel (a phone's WebView often cancels a finger's drag): keeps where it was dropped
+    const endDrag = (event: ReactPointerEvent<HTMLElement>) => {
         const now = drag.current
         if (!now || now.pointer !== event.pointerId) {
             return
         }
         drag.current = null
         document.querySelectorAll(".mini-dragging").forEach((element) => element.classList.remove("mini-dragging"))
-        const box = now.moved ? dragged(event) : null
+        const box = now.moved ? (event.type === "pointercancel" ? now.box : dragged(event) ?? now.box) : null
         if (box && bounds) {
             miniView.update({ at: { ...miniView.get().at, [orientation]: toFraction({ x: box.x + box.width / 2, y: box.y + box.height / 2 }, bounds) } })
             justDragged.current = true
@@ -187,10 +191,6 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             setGrown(!grown)
         }
     }
-    const onPointerCancel = () => {
-        drag.current = null
-        document.querySelectorAll(".mini-dragging").forEach((element) => element.classList.remove("mini-dragging"))
-    }
 
     const swap = () => {
         if (shownId && main) {
@@ -199,7 +199,7 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
         }
         setTouchedAt(performance.now())
     }
-    const handlers = { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClick }
+    const handlers = { onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag, onClick }
     const box = rect ? { left: rect.x, top: rect.y, width: rect.width, height: rect.height } : { visibility: "hidden" as const }
     return (
         <>
