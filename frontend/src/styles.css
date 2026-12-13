@@ -1543,8 +1543,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .rpc-chip.running, .rpc-placed.running { opacity: 0.55; }
 .rpc-chip.ok, .rpc-placed.ok { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--ok); }
 .rpc-chip.failed, .rpc-placed.failed { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--danger); }
-/* on its side the column holds STOP and FAST: the list is portrait only */
-@media (orientation: landscape) and (max-height: 520px) { .drive-hud.mobile .rpc-list { display: none; } }
+
 .rpc-placed { position: fixed; z-index: 19; translate: -50% -50%; min-height: 36px; max-width: 46vw; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
     font: 600 12px/1.15 var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     background: var(--rpc-color); background: color-mix(in srgb, var(--rpc-color) 55%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur);
@@ -1737,4 +1736,9 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
     .app .drive-hud.mobile > .stick-zone { width: calc(var(--stick) + 36px); }
     .app .drive-hud.mobile > .stick-zone.left { justify-self: start; }
     .app .drive-hud.mobile > .stick-zone.right { justify-self: end; }
+}
+/* on its side, the RPC buttons sit right above the left stick */
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .rpc-list { position: absolute; bottom: calc(var(--stick) + 16px + 46px + 10px); left: max(6px, calc(var(--stick) / 2 + 12px - 70px)); width: 140px;
+        max-height: calc(2.9 * 32px + 2 * 12px + 4px); }
 }
