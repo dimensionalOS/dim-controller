@@ -108,7 +108,7 @@ export function PlacedRpcs() {
             {rpcs.map((rpc: PlacedRpc, index) => {
                 const key = rpcKey(rpc)
                 const live = buttons.find((button) => rpcKey(button) === key)
-                const at = fromFraction(rpc.at[orientation] ?? { x: 0.5, y: 0.4 + (index % 5) * 0.06 }, screen)
+                const at = fromFraction(rpc.at[orientation] ?? { x: 0.5, y: 0.3 + (index % 6) * 0.07 }, screen)
                 const now = state[key]
                 return (
                     <button

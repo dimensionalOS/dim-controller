@@ -13,6 +13,8 @@ import { gamepadSettings } from "../core/gamepad.ts"
 import { JOY_HZ, JOY_TOPIC, JOY_TYPE, joySettings } from "../core/joy.ts"
 import { DriveKeyboardFold, DrivePanel, DriveProfileFold } from "./DrivePanel.tsx"
 import { SettingsFold, SettingsGroup, SettingsLink } from "./SettingsGroup.tsx"
+import { useWorkspaceApi } from "./Workspace.tsx"
+import { layoutEditing } from "./phoneLayout.ts"
 import { LAYOUT_SUFFIX, pickLayoutFile, saveLayoutFile } from "../core/layoutFiles.ts"
 import { rendering } from "../core/render/rendering.ts"
 import { StylePicker } from "./StylePicker.tsx"
@@ -30,6 +32,7 @@ import { activeNamespace, chooseNamespace } from "../core/namespace.ts"
 
 export function SettingsPanel({ app }: { app: ViewerApp }) {
     const robot = useStore(app.robot)
+    const api = useWorkspaceApi()
     return (
         <div className="settings-panel app-settings">
             {robot.type !== "arm" && (
@@ -52,6 +55,12 @@ export function SettingsPanel({ app }: { app: ViewerApp }) {
                 <RobotModelFields app={app} />
             </SettingsFold>
             <SettingsGroup title="Layout" data-layout-files="">
+                {api.mobile && <SettingsLink icon="move" label="Customize layout" note="drag the sticks, buttons and wheel anywhere; put RPC buttons on the screen" data-testid="customize-layout" onClick={() => {
+                    // the main view comes back (not Settings) so what's moved is seen over it
+                    const back = api.arrangement.previousStage && api.arrangement.previousStage !== "settings" ? api.arrangement.previousStage : api.ids.find((id) => id.startsWith("camera:")) ?? "scene"
+                    api.act(back, "main")
+                    layoutEditing.set({ on: true })
+                }} />}
                 <SettingsLink icon="download" label="Save layout" note={`panels, cameras and plots as a ${LAYOUT_SUFFIX} file`} onClick={() => saveLayoutFile()} />
                 <SettingsLink icon="upload" label="Load layout…" note={`or drop a ${LAYOUT_SUFFIX} file anywhere`} onClick={pickLayoutFile} />
             </SettingsGroup>

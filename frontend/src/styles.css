@@ -1548,7 +1548,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .rpc-chip.failed, .rpc-placed.failed { box-shadow: inset 0 0 0 1.5px var(--dimos-desktop--primary--fg--danger); }
 /* on its side the column holds STOP and FAST: the list is portrait only */
 @media (orientation: landscape) and (max-height: 520px) { .drive-hud.mobile .rpc-list { display: none; } }
-.rpc-placed { position: fixed; z-index: 15; translate: -50% -50%; min-height: 36px; max-width: 46vw; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+.rpc-placed { position: fixed; z-index: 19; translate: -50% -50%; min-height: 36px; max-width: 46vw; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
     font: 600 12px/1.15 var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     background: var(--rpc-color); background: color-mix(in srgb, var(--rpc-color) 55%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur);
     box-shadow: 0 2px 10px color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 50%, transparent); -webkit-tap-highlight-color: transparent; animation: mini-fade-in 0.2s ease-out; }
@@ -1582,3 +1582,45 @@ html[data-dr-square] .speed-dial-knob { border-radius: 50% !important; }
 .speed-dial-overlay.fading { animation: speed-dial-fade 1.2s ease-in forwards; }
 @keyframes speed-dial-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .speed-dial-knob { transition: none; } .speed-dial-overlay { animation: none !important; } }
+
+/* ── Customize layout (ui/LayoutEditor.tsx): a sheet over the whole screen, a dashed outline on everything that drags ── */
+.layout-editor { position: fixed; inset: 0; z-index: 60; touch-action: none; background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 25%, transparent);
+    animation: mini-fade-in 0.15s ease-out; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.layout-handle { position: fixed; box-sizing: border-box; border: 1.5px dashed var(--dimos-desktop--primary--fg--accent); border-radius: var(--dimos-desktop--effect--radius-md, 10px);
+    background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 10%, transparent); cursor: grab; touch-action: none; }
+.layout-handle.dragging, .layout-handle.selected { border-style: solid; background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 20%, transparent); }
+.layout-handle.dragging { cursor: grabbing; }
+.layout-handle-label { position: absolute; left: 50%; top: -9px; translate: -50% 0; padding: 1px 7px; border-radius: 999px; white-space: nowrap; pointer-events: none;
+    font: 600 9.5px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal); background: var(--dimos-desktop--overlay--card); }
+/* under the top row, so its buttons can be grabbed too */
+.layout-bar { position: fixed; left: 50%; top: calc(var(--side-top) + 96px); translate: -50% 0; display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px 12px; border-radius: 999px; max-width: calc(100vw - 16px); box-sizing: border-box;
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 85%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur);
+    box-shadow: var(--dimos-desktop--effect--shadow-md); white-space: nowrap; }
+.layout-bar-note { display: inline-flex; align-items: center; gap: 5px; font: 600 11px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); }
+.layout-bar-button { height: 30px; padding: 0 11px; border: 0; border-radius: 999px; cursor: pointer; font: 600 12px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--normal);
+    background: color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 10%, transparent); }
+.layout-bar-button.on { color: var(--dimos-desktop--primary--fg--accent); background: color-mix(in srgb, var(--dimos-desktop--primary--fg--accent) 16%, transparent); }
+.layout-bar-button.done { color: var(--dimos-desktop--primary--bg--page); background: var(--dimos-desktop--primary--fg--accent); }
+.layout-colors { position: fixed; z-index: 1; display: flex; flex-wrap: wrap; gap: 6px; width: 260px; padding: 8px; box-sizing: border-box; border-radius: 16px;
+    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 88%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur); box-shadow: var(--dimos-desktop--effect--shadow-md); }
+.layout-swatch { position: relative; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; overflow: hidden;
+    background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 25%, transparent); color: var(--dimos-desktop--primary--fg--normal); }
+.layout-swatch.on { box-shadow: 0 0 0 2px var(--dimos-desktop--overlay--card), 0 0 0 4px var(--dimos-desktop--primary--fg--accent); }
+.layout-swatch.custom { background: conic-gradient(from 0deg, var(--dimos-desktop--palette--1), var(--dimos-desktop--palette--3), var(--dimos-desktop--palette--5), var(--dimos-desktop--palette--7), var(--dimos-desktop--palette--9), var(--dimos-desktop--palette--1)); }
+.layout-swatch.custom.on { background: var(--swatch); }
+.layout-swatch.custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.layout-swatch.remove { background: color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 10%, transparent); }
+html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
+.layout-sheet { position: fixed; left: calc(8px + var(--side-left)); right: calc(8px + var(--side-right)); bottom: calc(8px + var(--side-bottom)); max-height: 48vh; display: flex; flex-direction: column;
+    border-radius: 18px; overflow: hidden; background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 92%, transparent);
+    backdrop-filter: var(--dimos-desktop--effect--blur); box-shadow: var(--dimos-desktop--effect--shadow-lg); animation: mini-fade-in 0.15s ease-out; }
+.layout-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 16px; font-size: 13px; color: var(--dimos-desktop--primary--fg--normal); }
+.layout-sheet-close { width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--dimos-desktop--primary--fg--muted); cursor: pointer; }
+.layout-sheet-list { overflow-y: auto; scrollbar-width: none; touch-action: pan-y; overscroll-behavior: contain; padding: 0 8px 10px; }
+.layout-sheet-list::-webkit-scrollbar { display: none; }
+.layout-sheet-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 12px; }
+.layout-sheet-row + .layout-sheet-row { margin-top: 2px; }
+.layout-sheet-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.layout-sheet-name b { font-size: 13px; color: var(--dimos-desktop--primary--fg--normal); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-sheet-name span { font-size: 11px; color: var(--dimos-desktop--primary--fg--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-sheet-empty { margin: 4px 8px 8px; font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); }

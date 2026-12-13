@@ -72,7 +72,8 @@ export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
             return
         }
         if (!state.id || !api.ids.includes(state.id) || state.id === main) {
-            const swapped = state.id && state.id === main && previous && previous !== main && api.ids.includes(previous) ? previous : null
+            // (not Settings: the main view leaving it isn't a swap)
+            const swapped = state.id && state.id === main && previous && previous !== main && previous !== "settings" && api.ids.includes(previous) ? previous : null
             const next = swapped ?? defaultMini(api, main)
             if (next !== state.id) {
                 miniView.update({ id: next })
