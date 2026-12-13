@@ -25,7 +25,7 @@ const DIAMOND = 34
 function miniSize(bounds: Rect, grown: boolean) {
     const width = grown
         ? Math.min(bounds.width * 0.56, 300, bounds.height * 0.6 * 4 / 3)
-        : Math.max(96, Math.min(bounds.width * 0.27, 160, bounds.height * 0.26 * 4 / 3))
+        : Math.max(120, Math.min(bounds.width * 0.36, 190, bounds.height * 0.3 * 4 / 3))
     return { width, height: width * 3 / 4 }
 }
 
