@@ -97,6 +97,7 @@ export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn
                 }}
             >
                 <svg className="speed-dial-ticks" viewBox="-30 -30 60 60" aria-hidden>
+                    <circle className="speed-dial-ring" r="29" />
                     {ticks.map((tick) => (
                         <line key={tick} className={tick <= angle + 0.01 ? "on" : ""} x1="0" y1="-27" x2="0" y2="-23" transform={`rotate(${tick})`} />
                     ))}
