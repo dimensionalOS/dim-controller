@@ -1,88 +1,43 @@
 title: Controller
-spec-version: v1.10 # the dimos.yaml spec version this file follows
+spec-version: v1.11 # the dimos.yaml spec version this file follows
 theme: 2 # /theme.css without the old short names: only --dimos-desktop--… variables
 version: "0.4.52"
 uses:
-    "@storage":
-        - controller.rightClickTip.done
-        - lv.steamDeckBanner.dismissed
-        - lv.workspace
-        - controller.record.advanced
-    "@css":
-        - --dim-inset-bottom
-        - --dim-inset-left
-        - --dim-inset-right
-        - --dim-inset-top
-        - --dimos-desktop--compat--accent
-        - --dimos-desktop--effect--blur
-        - --dimos-desktop--effect--glow-accent
-        - --dimos-desktop--effect--radius-lg
-        - --dimos-desktop--effect--radius-md
-        - --dimos-desktop--effect--radius-pill
-        - --dimos-desktop--effect--radius-round
-        - --dimos-desktop--effect--radius-sm
-        - --dimos-desktop--effect--shadow
-        - --dimos-desktop--effect--shadow-lg
-        - --dimos-desktop--effect--shadow-md
-        - --dimos-desktop--effect--shadow-sm
-        - --dimos-desktop--font--body
-        - --dimos-desktop--font--display
-        - --dimos-desktop--font--hud
-        - --dimos-desktop--font--mono
-        - --dimos-desktop--icon--primary
-        - --dimos-desktop--icon--secondary
-        - --dimos-desktop--line--hair
-        - --dimos-desktop--line--normal
-        - --dimos-desktop--line--ok
-        - --dimos-desktop--line--strong
-        - --dimos-desktop--line--warn
-        - --dimos-desktop--mode--dark
-        - --dimos-desktop--overlay--card
-        - --dimos-desktop--overlay--scrim
-        - --dimos-desktop--palette--1
-        - --dimos-desktop--palette--3
-        - --dimos-desktop--palette--5
-        - --dimos-desktop--palette--7
-        - --dimos-desktop--palette--9
-        - --dimos-desktop--primary--bg--input
-        - --dimos-desktop--primary--bg--page
-        - --dimos-desktop--primary--bg--panel
-        - --dimos-desktop--primary--bg--raised
-        - --dimos-desktop--primary--fg--accent
-        - --dimos-desktop--primary--fg--accent-alt
-        - --dimos-desktop--primary--fg--danger
-        - --dimos-desktop--primary--fg--info
-        - --dimos-desktop--primary--fg--muted
-        - --dimos-desktop--primary--fg--normal
-        - --dimos-desktop--primary--fg--ok
-        - --dimos-desktop--primary--fg--violet
-        - --dimos-desktop--primary--fg--warn
-        - --dimos-desktop--shell--backdrop
-        - --dimos-desktop--shell--close
-        - --dimos-desktop--shell--close-hover
-        - --dimos-desktop--solid--fg--normal
-        - --dimos-desktop--state--hover
-        - --dimos-desktop--text--label-case
-        - --dimos-desktop--text--label-track
-        - --dimos-desktop--tint--bg--accent
-        - --dimos-desktop--tint--bg--selected
-        - --dimos-desktop--view--bg
     "@dimos-gateway":
-        # what's running (and its log dir, for recordings), then its Twist inputs, for the drive topic picker
-        - GET /active
-        - GET /catalog/blueprints/{name}
-        - GET /info
-        # robots.json's robot types, for the auto robot type
-        - GET /catalog/robots
-        # where recordings live: the gateway is the authority on the folder (DIMOS_APP's recordingsDir when it can't say)
-        - GET /history/recordings
-        # the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
-        - GET /history/{runId}/logs
-        # the running modules' RPCs: those that take no arguments are action bar buttons, a click calls one
-        - GET /active/modules
-        - POST /active/modules/{id}/rpcs/{name}
-        # dimos's message codec, for the planner's RPCs (dim-app's app.call)
-        - GET /msgs.js
+        endpoints:
+            # what's running (and its log dir, for recordings), then its Twist inputs, for the drive topic picker
+            - GET /active
+            - GET /catalog/blueprints/{name}
+            - GET /info
+            # robots.json's robot types, for the auto robot type
+            - GET /catalog/robots
+            # where recordings live: the gateway is the authority on the folder (DIMOS_APP's recordingsDir when it can't say)
+            - GET /history/recordings
+            # the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
+            - GET /history/{runId}/logs
+            # the running modules' RPCs: those that take no arguments are action bar buttons, a click calls one
+            - GET /active/modules
+            - POST /active/modules/{id}/rpcs/{name}
+            # dimos's message codec, for the planner's RPCs (dim-app's app.call)
+            - GET /msgs.js
+        # the streams the pages touch, on the decoded message (dimos-topics sub-spec)
+        topics:
+            drive:
+                key: "**/tele_cmd_vel"
+                for: [drives from the sticks and keys, the stop button sends zeros]
+                writes:
+                    linear.{x,y,z}: number
+                    angular.{x,y,z}: number
+            "**/tf":
+                for: [places every frame in the 3D view, picks which robot model files to fetch]
+                reads:
+                    transforms[].header.frame_id: string
+                    transforms[].child_frame_id: string
+                    transforms[].transform.translation.{x,y,z}: number
+                    transforms[].transform.rotation.{x,y,z,w}: number
+            "**/nav_status":
+                for: the nav chip in the bar
+                reads: { status: number, text: string? }
     "@desktop-gateway":
         # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
         # can't resolve one says so in this app's own log
@@ -1145,3 +1100,70 @@ nix:
         x86_64-linux:
             - packages.x86_64-linux.dimosApp
             - packages.aarch64-darwin.dimosApp-x86_64-linux
+
+# what the pages use of Desktop's page that isn't an endpoint (spec v1.11)
+frontend:
+    css:
+        - --dim-inset-bottom
+        - --dim-inset-left
+        - --dim-inset-right
+        - --dim-inset-top
+        - --dimos-desktop--compat--accent
+        - --dimos-desktop--effect--blur
+        - --dimos-desktop--effect--glow-accent
+        - --dimos-desktop--effect--radius-lg
+        - --dimos-desktop--effect--radius-md
+        - --dimos-desktop--effect--radius-pill
+        - --dimos-desktop--effect--radius-round
+        - --dimos-desktop--effect--radius-sm
+        - --dimos-desktop--effect--shadow
+        - --dimos-desktop--effect--shadow-lg
+        - --dimos-desktop--effect--shadow-md
+        - --dimos-desktop--effect--shadow-sm
+        - --dimos-desktop--font--body
+        - --dimos-desktop--font--display
+        - --dimos-desktop--font--hud
+        - --dimos-desktop--font--mono
+        - --dimos-desktop--icon--primary
+        - --dimos-desktop--icon--secondary
+        - --dimos-desktop--line--hair
+        - --dimos-desktop--line--normal
+        - --dimos-desktop--line--ok
+        - --dimos-desktop--line--strong
+        - --dimos-desktop--line--warn
+        - --dimos-desktop--mode--dark
+        - --dimos-desktop--overlay--card
+        - --dimos-desktop--overlay--scrim
+        - --dimos-desktop--palette--1
+        - --dimos-desktop--palette--3
+        - --dimos-desktop--palette--5
+        - --dimos-desktop--palette--7
+        - --dimos-desktop--palette--9
+        - --dimos-desktop--primary--bg--input
+        - --dimos-desktop--primary--bg--page
+        - --dimos-desktop--primary--bg--panel
+        - --dimos-desktop--primary--bg--raised
+        - --dimos-desktop--primary--fg--accent
+        - --dimos-desktop--primary--fg--accent-alt
+        - --dimos-desktop--primary--fg--danger
+        - --dimos-desktop--primary--fg--info
+        - --dimos-desktop--primary--fg--muted
+        - --dimos-desktop--primary--fg--normal
+        - --dimos-desktop--primary--fg--ok
+        - --dimos-desktop--primary--fg--violet
+        - --dimos-desktop--primary--fg--warn
+        - --dimos-desktop--shell--backdrop
+        - --dimos-desktop--shell--close
+        - --dimos-desktop--shell--close-hover
+        - --dimos-desktop--solid--fg--normal
+        - --dimos-desktop--state--hover
+        - --dimos-desktop--text--label-case
+        - --dimos-desktop--text--label-track
+        - --dimos-desktop--tint--bg--accent
+        - --dimos-desktop--tint--bg--selected
+        - --dimos-desktop--view--bg
+    storage:
+        - controller.rightClickTip.done
+        - lv.steamDeckBanner.dismissed
+        - lv.workspace
+        - controller.record.advanced
