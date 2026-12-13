@@ -1653,3 +1653,8 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 /* a phone, link disengaged: a full-width banner just above the sticks (over the main view's bottom edge), its text on one line */
 .app .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; transform: none; width: auto; max-width: none; height: 40px; min-height: 0;
     padding: 0 14px; border-radius: var(--dimos-desktop--effect--radius-md, 8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 40px; }
+/* each dial's ring sits under its stick's ring (centre on centre): the knob's centre is 21px into the dial, the number goes toward the middle */
+.app .drive-hud.mobile > .hud-speed { box-sizing: border-box; --stick-center: calc((100% - var(--hud-center)) / 4); }
+.app .drive-hud.mobile > .hud-speed.left { justify-content: flex-start; padding-left: calc(var(--stick-center) - 21px); }
+.app .drive-hud.mobile > .hud-speed.right { justify-content: flex-end; padding-right: calc(var(--stick-center) - 21px); }
+@media (orientation: landscape) and (max-height: 520px) { .app .drive-hud.mobile > .hud-speed { --stick-center: calc(var(--stick) / 2 + 12px); } }
