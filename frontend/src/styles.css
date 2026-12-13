@@ -1704,3 +1704,8 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 @media (orientation: landscape) and (max-height: 520px) {
     .app .drive-hud.mobile .clip-that-button { flex: 0 0 auto; order: 2; }
 }
+/* on its side, the speed dials sit toward the middle, each just beside the STOP/FAST column, not out under its stick */
+@media (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile > .hud-speed.left { left: auto; right: calc(50% + var(--hud-center) / 2 + 10px); width: auto; padding: 0; justify-content: flex-end; }
+    .app .drive-hud.mobile > .hud-speed.right { right: auto; left: calc(50% + var(--hud-center) / 2 + 10px); width: auto; padding: 0; justify-content: flex-start; }
+}
