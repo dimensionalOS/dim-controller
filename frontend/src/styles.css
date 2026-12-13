@@ -1650,3 +1650,6 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .app .corner-chips .bar-chip { border: 0; border-left: 1px solid color-mix(in srgb, var(--dimos-desktop--line--strong) 80%, transparent); border-radius: 0; background: transparent; box-shadow: none; padding: 0 10px; }
 .app .corner-chips .bar-chip.tone-warn :is(.bar-value, svg) { color: var(--dimos-desktop--primary--fg--warn); }
 .app .corner-chips .bar-chip.tone-bad { color: var(--lv-stop); }
+/* a phone, link disengaged: a full-width banner just above the sticks (over the main view's bottom edge), its text on one line */
+.app .drive-hud.mobile > .drive-halt-pill { top: auto; bottom: calc(100% + 6px); left: 8px; right: 8px; transform: none; width: auto; max-width: none; height: 40px; min-height: 0;
+    padding: 0 14px; border-radius: var(--dimos-desktop--effect--radius-md, 8px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 40px; }
