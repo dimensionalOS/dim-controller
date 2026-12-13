@@ -1728,3 +1728,7 @@ html[data-dr-square] .layout-swatch { border-radius: 50% !important; }
 .app.mobile:has(.drive-hud.mobile.moving) :is(.phone-corners, .hud-speed, .hud-panel-wheel, .rpc-list, .rpc-placed) { opacity: 0.15; }
 .app.mobile:has(.drive-hud.mobile.moving) :is(.boost-button, .dr-thumbstick-base) { opacity: 0.35; }
 .app.mobile:has(.drive-hud.mobile.moving) .stop-button { opacity: 0.7; }
+/* a portrait phone's RPC buttons: over the left stick's column, just above the drive controls (the wheel keeps the middle) */
+@media not all and (orientation: landscape) and (max-height: 520px) {
+    .app .drive-hud.mobile .rpc-list { position: absolute; bottom: calc(100% + 8px); left: calc((100% - var(--hud-center)) / 4 - 70px); width: 140px; }
+}
