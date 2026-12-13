@@ -143,6 +143,17 @@ export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp;
     const shownKey = shownKind === "camera" ? cameraPanels(panels).find((panel) => `camera:${panel.id}` === shown)?.key : undefined
     const shownLabel = tabs.length > 1 ? tabs.find((tab) => tab.topic.key === shownKey)?.label : undefined
     const pickStream = (key: string) => {
+        // a camera already showing that stream moves here whole (its stream keeps running), instead of a second one switching to it
+        const showing = cameraPanels(panels).find((panel) => panel.key === key)
+        if (showing && api.ids.includes(`camera:${showing.id}`)) {
+            const id = `camera:${showing.id}`
+            if (target) {
+                target.show(id)
+            } else if (id !== main) {
+                api.act(id, "main")
+            }
+            return
+        }
         if (target) {
             // the mini view's camera, else another camera than the main view's, else a new one
             target.show(showCameraTopic(shownKind === "camera" ? shown : api.ids.find((id) => kindOf(id) === "camera" && id !== main) ?? null, key))
