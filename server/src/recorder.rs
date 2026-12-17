@@ -108,7 +108,7 @@ const BUS: &str = "dimos/**";
 /// dimos's named locations (dimos/mapping/relocalization): the whole list, which its module sends only on a change or
 /// when asked, so every recording takes it in and asks for it at the start (a recording is a premap with its locations)
 const NAMED_LOCATIONS_KEY: &str = "dimos/named_locations/visualization_msgs.InteractiveMarkerUpdate";
-const NAMED_LOCATIONS_REQUEST_KEY: &str = "dimos/named_locations_request/std_msgs.String";
+pub const NAMED_LOCATIONS_REQUEST_KEY: &str = "dimos/named_locations_request/std_msgs.String";
 
 /// Whether the recorder panel has `key`'s topic unticked (lv.record.topics; default ticked).
 fn unticked(store: &Store, key: &str) -> bool {

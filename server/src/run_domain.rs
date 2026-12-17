@@ -86,6 +86,15 @@ async fn running_run_id(desktop_url: &str) -> Option<String> {
     active["runId"].as_str().filter(|id| !id.is_empty()).map(str::to_string)
 }
 
+/// The keys this server asks on (the URDF and the named locations): heard in a domain, they don't put a run there, or its
+/// own asks into the running run's id would keep it there while that run's streams are at plain dimos/
+const OWN_ASKS: [&str; 3] = [crate::asks::URDF_NOW_KEY, crate::asks::URDF_REQUEST_KEY, crate::recorder::NAMED_LOCATIONS_REQUEST_KEY];
+
+/// whether a key in a domain says a run is there (anything but this server's own asks)
+fn says_run_is_there(key: &str) -> bool {
+    !OWN_ASKS.contains(&plain(key).as_str())
+}
+
 /// The run domains heard in a short listen.
 async fn domains_on(session: &zenoh::Session) -> BTreeSet<String> {
     let found: Arc<Mutex<BTreeSet<String>>> = Arc::default();
@@ -93,7 +102,8 @@ async fn domains_on(session: &zenoh::Session) -> BTreeSet<String> {
     let Ok(listener) = session
         .declare_subscriber(format!("{DOMAINS}**"))
         .callback(move |sample| {
-            if let Some(domain) = domain_of(sample.key_expr().as_str()) {
+            let key = sample.key_expr().as_str();
+            if let Some(domain) = domain_of(key).filter(|_| says_run_is_there(key)) {
                 sink.lock().unwrap().insert(domain.to_string());
             }
         })
@@ -123,6 +133,14 @@ mod tests {
         assert_eq!(plain("dimos/odom/nav_msgs.Odometry"), "dimos/odom/nav_msgs.Odometry");
         assert_eq!(domain_of("dimos-domains/run1/odom/T.T"), Some("run1"));
         assert_eq!(domain_of("dimos-domains/run1"), None);
+    }
+
+    #[test]
+    fn only_its_own_asks_dont_put_a_run_in_a_domain() {
+        assert!(!says_run_is_there("dimos-domains/run1/render_file_request/std_msgs.String"));
+        assert!(!says_run_is_there("dimos-domains/run1/file_request/std_msgs.String"));
+        assert!(!says_run_is_there("dimos-domains/run1/named_locations_request/std_msgs.String"));
+        assert!(says_run_is_there("dimos-domains/run1/odom/nav_msgs.Odometry"));
     }
 
     #[test]

@@ -218,6 +218,13 @@ Deno.test("run domain: a domain only the page's own sends are in (a dead run it 
     assertEquals(seenDomains(["dimos-domains/old/named_locations_request/std_msgs.String", "dimos-domains/new/odom/nav_msgs.Odometry"], sent), ["new"])
 })
 
+Deno.test("run domain: the server's URDF asks into the running run's id don't move the page out of a plain run", () => {
+    const asks = ["dimos-domains/run1/file_request/std_msgs.String", "dimos-domains/run1/render_file_request/std_msgs.String"]
+    assertEquals(seenDomains(asks), [])
+    assertEquals(domainChange(seenDomains(asks), "run1", "", 2000, 20000, hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"])), null)
+    assertEquals(domainChange(seenDomains(asks), "run1", "run1", 30000, 20000, true), "")
+})
+
 Deno.test("run domain: streams at plain dimos/ (a robot's drivers with no run) take the page out of a leftover run's domain", () => {
     const sent = new Set(["dimos/named_locations_request/std_msgs.String"])
     assertEquals(hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"], sent), true)

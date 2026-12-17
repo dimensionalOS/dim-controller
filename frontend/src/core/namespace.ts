@@ -112,16 +112,22 @@ export const domainOf = (key: string) => DOMAIN_KEY_PATTERN.exec(key)?.[1] ?? ""
 /** `dimos-domains/<d>/…` → `dimos/…`; anything else unchanged */
 export const undomained = (key: string) => key.replace(DOMAIN_KEY_PATTERN, "dimos/")
 
-/** the run domains keys are in, sorted; a key whose plain form is one this page sends doesn't count (its own retries would keep a dead run's domain alive) */
+/** the plain keys the Controller's server sends on (its URDF and named-location asks: server/src/asks.rs, recorder.rs) */
+const SERVER_SENT = new Set(["dimos/file_request/std_msgs.String", "dimos/render_file_request/std_msgs.String", "dimos/named_locations_request/std_msgs.String"])
+
+/** a plain key a Controller sends itself (this page, another tab, its server): it never says where a run's streams are */
+const controllerSent = (plain: string, sent: ReadonlySet<string>) => sent.has(plain) || SERVER_SENT.has(plain)
+
+/** the run domains keys are in, sorted; a key a Controller sends itself doesn't count (Controllers asking into a domain would keep it alive, and move every Controller into it) */
 export const seenDomains = (keys: string[], sent: ReadonlySet<string> = new Set()) =>
-    [...new Set(keys.filter((key) => !sent.has(fromWire(key, active, domainOf(key)))).map(domainOf).filter(Boolean))].sort()
+    [...new Set(keys.filter((key) => !controllerSent(fromWire(key, active, domainOf(key)), sent)).map(domainOf).filter(Boolean))].sort()
 
 /** the plain dimos keys this page has sent on (puts, publishers, the lease's publish keys), each tab sending the same kinds */
 export const sentKeys = new Set<string>()
 
-/** whether streams are at plain dimos/ (not Desktop's keys or dimos's RPCs, and not ones this page sends itself) */
+/** whether streams are at plain dimos/ (not Desktop's keys or dimos's RPCs, and not ones a Controller sends itself) */
 export const hasPlainStreams = (keys: string[], sent: ReadonlySet<string> = new Set()) =>
-    keys.some((key) => key.startsWith("dimos/") && !SPECIAL.test(key) && !sent.has(fromWire(key, active, "")))
+    keys.some((key) => key.startsWith("dimos/") && !SPECIAL.test(key) && !controllerSent(fromWire(key, active, ""), sent))
 
 /**
  * The run domain the page belongs in: the running run's own (Desktop's /active runId) when it's on the bus; none when a

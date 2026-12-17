@@ -24,9 +24,9 @@ const TICK: Duration = Duration::from_millis(250);
 pub const SETTLE_LIMIT: Duration = Duration::from_secs(MESH_RETRY.as_secs() * MESH_ATTEMPTS as u64);
 
 /// an empty /file_request has an older UrdfManager send /robot_description now
-const URDF_NOW_KEY: &str = "dimos/file_request/std_msgs.String";
+pub const URDF_NOW_KEY: &str = "dimos/file_request/std_msgs.String";
 /// UrdfManager answers any *.urdf asked for here with its URDF
-const URDF_REQUEST_KEY: &str = "dimos/render_file_request/std_msgs.String";
+pub const URDF_REQUEST_KEY: &str = "dimos/render_file_request/std_msgs.String";
 const URDF_REQUEST: &str = "*.urdf";
 /// /file_info's types: files.File, or files.MeshFile (the same bytes) from an older dimos
 const FILE_TYPES: [&str; 2] = ["files.File", "files.MeshFile"];
