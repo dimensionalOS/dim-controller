@@ -35,6 +35,13 @@ Deno.test("keys are ignored while typing and while an overlay is open (no drive,
     assertEquals(routeKeyDown(key("ShiftLeft", "Shift"), { ...free, overlay: "help" }), { kind: "none" })
 })
 
+Deno.test("the snapshot gallery keeps arrows and Shift off drive and reserves Space even on the mark input", () => {
+    const gallery: KeyContext = { ...free, overlay: "gallery" }
+    assertEquals(routeKeyDown(key("ArrowUp"), gallery), { kind: "none" })
+    assertEquals(routeKeyDown(key("ShiftLeft", "Shift"), gallery), { kind: "none" })
+    assertEquals(routeKeyDown(key("Space", " "), { ...gallery, typing: true }), { kind: "stop", consume: true })
+})
+
 Deno.test("/ opens the palette, ? the shortcut list, Escape closes (even while typing), [ ] \\ the rails", () => {
     assertEquals(routeKeyDown(key("Slash", "/"), free), { kind: "palette" })
     assertEquals(routeKeyDown(key("Slash", "?", { shiftKey: true }), free), { kind: "help" })

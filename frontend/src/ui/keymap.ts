@@ -3,8 +3,9 @@
 // space; even with the palette open). Drive keys (the profile's: WASD/QE and the arrows) and Shift only while nothing
 // is being typed and no overlay is open; Ctrl/Alt/Meta combinations belong to the browser and Desktop's shell.
 import type { RobotProfile } from "../profile/types.ts"
+import type { OpenOverlay } from "./overlay.ts"
 
-export type Overlay = "palette" | "help" | null
+export type Overlay = OpenOverlay | "gallery"
 
 export interface KeyInput {
     code: string
@@ -46,12 +47,13 @@ export function isTypingTarget(target: unknown): boolean {
 export function routeKeyDown(event: KeyInput, context: KeyContext): KeyDecision {
     const modified = event.metaKey || event.ctrlKey || event.altKey
     if (event.code === "Space" && !modified) {
-        return { kind: "stop", consume: !context.typing }
+        // The gallery's marking input is a button. Space must not also activate it.
+        return { kind: "stop", consume: context.overlay === "gallery" || !context.typing }
     }
     if (event.key === "Escape") {
         return { kind: "close" }
     }
-    if (modified || context.typing) {
+    if (modified || context.typing || context.overlay === "gallery") {
         return { kind: "none" }
     }
     if (event.key === "?") {
