@@ -169,6 +169,9 @@ Deno.test("run domain: the page starts under the running run's own, else its las
     // a new browser or a new run starts in the run's domain at once (it reloaded into it ~10 s in)
     assertEquals(startingDomain("run1", "run2"), "run2")
     assertEquals(startingDomain("", "run2"), "run2")
+    // a plain run's page that left the guess for none keeps none for that run (it reloaded out of the guess every ~20 s)
+    assertEquals(startingDomain("", "run2", "run2"), "")
+    assertEquals(startingDomain("", "run3", "run2"), "run3")
 })
 
 Deno.test("run domain: a change reloads, except leaving one the page just came up in before its run has had time to show", () => {

@@ -270,7 +270,7 @@ export class Connection {
                 if (run?.known) {
                     const next = domainChange([...domainsSeen.keys()], run.runId, domain, now - startedAt, TOPIC_FORGET_MS, hasPlainStreams(plain.map((topic) => topic.key), sentKeys))
                     if (next !== null) {
-                        chooseDomain(next)
+                        chooseDomain(next, run.runId)
                         return
                     }
                 }

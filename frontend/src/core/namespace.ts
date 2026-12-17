@@ -18,6 +18,8 @@ import { readLocal, writeLocal } from "./videoQuality.ts"
 const STORAGE_KEY = "lv.namespace"
 /** the run domain the page last ran under: only where it starts, discovery corrects it (one reload) */
 const DOMAIN_KEY = "lv.runDomain"
+/** the running run's id when the page last chose its domain: that run's choice (none, for a plain run) is kept */
+const DOMAIN_RUN_KEY = "lv.runDomainRun"
 
 /** letters, digits and underscores, as dimos allows; nested ones joined by "/" (fleet/robot1); "" = none */
 export const cleanNamespace = (name: unknown) => {
@@ -73,14 +75,16 @@ export const cleanDomain = (name: unknown) => typeof name === "string" && /^[A-Z
  * Takes the run domain the page starts under (call once, before connecting): the running run's own when Desktop says
  * which run that is, else the one it last ran under. Starting under none instead cost every new browser (and every new
  * run) a whole second page load: discovery found the run's domain and reloaded into it ~10 s in. A plain run's page
- * (streams at dimos/) leaves the guess for none once discovery has had TOPIC_FORGET_MS to see the run's domain.
+ * (streams at dimos/) leaves the guess for none once discovery has had TOPIC_FORGET_MS to see the run's domain, and
+ * stays out of it for that run (else every load guessed it again and reloaded out ~20 s in, forever).
  */
 export function startDomain(runningRunId: string | null = null) {
-    domain = startingDomain(cleanDomain(readLocal<string>(DOMAIN_KEY, "")), runningRunId)
+    domain = startingDomain(cleanDomain(readLocal<string>(DOMAIN_KEY, "")), runningRunId, readLocal<string | null>(DOMAIN_RUN_KEY, null))
 }
 
-/** the running run's domain when a run is known, else the last one */
-export const startingDomain = (last: string, runningRunId: string | null) => runningRunId ?? last
+/** the domain chosen last when it was chosen under this run, else the running run's domain when a run is known, else the last one */
+export const startingDomain = (last: string, runningRunId: string | null, lastRunId: string | null = null) =>
+    runningRunId && lastRunId === runningRunId ? last : runningRunId ?? last
 
 /** the running run's id from Desktop's dimos gateway (/active), null when none runs or there's no Desktop to ask */
 export async function runningRunId(url: URL): Promise<string | null> {
@@ -99,8 +103,9 @@ export function setActiveDomain(name: string) {
 }
 
 /** The page moves to another run domain ("" = none): kept for this browser, and the page reloads under it. */
-export function chooseDomain(name: string) {
+export function chooseDomain(name: string, runningRunId: string | null = null) {
     writeLocal(DOMAIN_KEY, cleanDomain(name))
+    writeLocal(DOMAIN_RUN_KEY, runningRunId)
     location.reload()
 }
 
