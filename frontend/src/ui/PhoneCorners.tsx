@@ -228,10 +228,12 @@ export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp;
 const DECELERATION_RATE = 0.998
 // a finger's jitter on a tap: less than this from where it landed (in rows) is still a tap, not a drag
 const TAP_SLOP_ROWS = 0.25
+// how far a finger drags per row the wheel turns, in rows: 2 = half as sensitive as the rows under the finger (Jeff 12-17)
+const DRAG_ROWS_PER_ROW = 2
 
 /**
- * The panel list as a wheel: the shown view in the middle row, its neighbours above and below. A drag moves the rows
- * with the finger, lighting the row in the middle, but shows nothing new until it ends: on release it snaps to the
+ * The panel list as a wheel: the shown view in the middle row, its neighbours above and below. A drag turns the rows
+ * half as far as the finger moves (DRAG_ROWS_PER_ROW), lighting the row in the middle, but shows nothing new until it ends: on release it snaps to the
  * nearest row (a flick coasting on first) and shows that view. A tap opens the same menu as the corner button.
  */
 function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOption[]; open: boolean; title: string; anchor: RefObject<HTMLElement | null>; onTap: () => void }) {
@@ -292,12 +294,12 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
                 if (!state || state.pointer !== event.pointerId) {
                     return
                 }
-                const rowsMoved = (state.startY - event.clientY) / rowHeight()
-                state.moved ||= Math.abs(rowsMoved) >= TAP_SLOP_ROWS
+                const fingerRows = (state.startY - event.clientY) / rowHeight()
+                state.moved ||= Math.abs(fingerRows) >= TAP_SLOP_ROWS
                 if (!state.moved) {
                     return
                 }
-                state.position = clamp(state.startIndex + rowsMoved)
+                state.position = clamp(state.startIndex + fingerRows / DRAG_ROWS_PER_ROW)
                 state.samples = [state.samples[state.samples.length - 1], { y: event.clientY, time: event.timeStamp }]
                 place(state.position)
             }}
@@ -316,7 +318,7 @@ function ViewWheel({ options, open, title, anchor, onTap }: { options: ViewOptio
                 // the finger's speed over its last move up to the release: a finger held still before letting go has none
                 const [before, last] = state.samples.length > 1 ? state.samples : [state.samples[0], state.samples[0]]
                 const elapsed = event.timeStamp - before.time
-                const rowsPerMs = elapsed > 0 ? (before.y - last.y) / rowHeight() / elapsed : 0
+                const rowsPerMs = elapsed > 0 ? (before.y - last.y) / rowHeight() / DRAG_ROWS_PER_ROW / elapsed : 0
                 const landing = Math.round(clamp(state.position + rowsPerMs * DECELERATION_RATE / (1 - DECELERATION_RATE)))
                 choose(landing)
                 drag.current = null
