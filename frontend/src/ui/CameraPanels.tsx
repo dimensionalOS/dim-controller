@@ -29,7 +29,6 @@ import { useWorkspaceApi } from "./Workspace.tsx"
 import { useDockActions } from "./dockActions.ts"
 import { ContainCrash, Unavailable } from "./Unavailable.tsx"
 import { createHoldZoom, HOLD_ZOOM } from "../core/holdZoom.ts"
-import { createTripleTap, zoomDebug } from "../core/zoomDebug.ts"
 import { presetFor, QUALITY_PRESETS, readLocal, type VideoQuality, writeLocal } from "../core/videoQuality.ts"
 import { panelTitle } from "./commands.ts"
 import { bandwidthOverrides, setOverride } from "../core/bandwidth.ts"
@@ -699,20 +698,9 @@ function useHoldZoom(surface: () => HTMLElement | null, deps: unknown[]) {
     const [origin, setOrigin] = useState<string | null>(null)
     const hold = useRef<ReturnType<typeof createHoldZoom> | null>(null)
     hold.current ??= createHoldZoom({
-        onOrigin: (next, cause) => {
-            setOrigin(next)
-            // deferred like ui/ZoomDebug.tsx's event lines, so the log keeps their order
-            setTimeout(() => zoomDebug.log(`ZOOM ${next ? `in at ${next}` : "OUT"} (${cause})`))
-        },
+        onOrigin: setOrigin,
     })
-    const tripleTap = useRef(createTripleTap())
-    useEffect(() => {
-        zoomDebug.log("camera panel mounted")
-        return () => {
-            hold.current?.release("unmount")
-            zoomDebug.log("camera panel unmounted")
-        }
-    }, [])
+    useEffect(() => () => hold.current?.release("unmount"), [])
     // a still finger's long press (drag of the video, selection, the browser's menu) is never started; touch moves and
     // ends are followed on the page, for a hold whose pointer the browser cancelled anyway
     useEffect(() => {
@@ -744,9 +732,6 @@ function useHoldZoom(surface: () => HTMLElement | null, deps: unknown[]) {
         handlers: {
             draggable: false,
             onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-                if (event.pointerType !== "mouse" && tripleTap.current(event.timeStamp)) {
-                    zoomDebug.toggle()
-                }
                 if (event.button === 0) {
                     event.currentTarget.setPointerCapture(event.pointerId)
                 }

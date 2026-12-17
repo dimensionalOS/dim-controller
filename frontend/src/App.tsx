@@ -17,7 +17,6 @@ import { LayoutEditor, PhoneLayoutStyle } from "./ui/LayoutEditor.tsx"
 import { PlacedRpcs } from "./ui/RpcShortcuts.tsx"
 import { GlassWindow } from "./ui/GlassToGlass.tsx"
 import { PhoneCorners } from "./ui/PhoneCorners.tsx"
-import { ZoomDebug } from "./ui/ZoomDebug.tsx"
 import { CameraPanels, cameraLayout, useCameraActions } from "./ui/CameraPanels.tsx"
 import { MapPanel } from "./ui/MapPanel.tsx"
 import { PlotPanels, plotLayout, plotsOf } from "./ui/PlotPanel.tsx"
@@ -93,7 +92,6 @@ export function App({ core }: { core?: DriveCore }) {
                 {mobile && <PhoneLayoutStyle />}
                 {app && mobile && <PlacedRpcs />}
                 {app && mobile && <LayoutEditor />}
-                <ZoomDebug />
                 <div className="workspace">
                     <ContainCrash what="3D view"><ScenePanel host={host} app={app} onTf={() => api.act("tf", "show")} /></ContainCrash>
                     {app && (

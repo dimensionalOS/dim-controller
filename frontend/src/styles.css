@@ -521,10 +521,6 @@ h3.dr-h3.first { margin-top: 4px; }
 .camera-media, .camera-overlay { transition: transform 0.12s ease-out; }
 /* a phone's own long press (callout, text selection, dragging the video, a pan) would cancel the hold mid-zoom */
 .camera-body, .camera-body * { touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
-/* the hidden zoom debug log (ui/ZoomDebug.tsx; ?debug=zoom or a triple tap on a camera) */
-.zoom-debug { position: fixed; left: 4px; right: 4px; top: calc(4px + var(--side-top)); z-index: 10000; pointer-events: none; padding: 4px 6px; border-radius: 4px;
-    background: rgba(0, 0, 0, 0.8); color: #9f9; font: 10px/1.3 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; } /* theme-ok: debug overlay */
-.zoom-debug-head { color: #ff9; margin-bottom: 2px; } /* theme-ok: debug overlay */
 /* fullscreen "fill": the picture (video, depth canvas) and its overlay crop alike, so boxes stay on what they mark */
 .camera-body.fill .camera-media, .camera-body.fill .camera-overlay, .camera-body.fill .depth-host canvas { object-fit: cover; }
 /* undistorting: the raw picture stays (it still decodes and takes the hold-zoom presses) under its straightened copy */

@@ -1,7 +1,6 @@
 // Press and hold to zoom on a camera (core/holdZoom.ts): a phone's long press must not end the zoom.
 import { assertEquals } from "jsr:@std/assert@1"
 import { createHoldZoom, HOLD_ZOOM_DELAY_MS } from "../src/core/holdZoom.ts"
-import { createTripleTap } from "../src/core/zoomDebug.ts"
 
 const BOX = { left: 0, top: 0, width: 200, height: 100 }
 
@@ -86,10 +85,4 @@ Deno.test("a pointercancel before the zoom (or from a mouse) ends the hold, and 
     timers.fire()
     hold.cancel("mouse")
     assertEquals(origins.at(-1), null)
-})
-
-Deno.test("three taps within the window toggle the zoom debug log", () => {
-    const tap = createTripleTap(600)
-    assertEquals([tap(0), tap(200), tap(400)], [false, false, true])
-    assertEquals([tap(1000), tap(1700), tap(1800)], [false, false, false])
 })

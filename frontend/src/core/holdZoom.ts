@@ -31,7 +31,7 @@ export function createHoldZoom({ onOrigin, delayMs = HOLD_ZOOM_DELAY_MS, setTime
         origin = next
         onOrigin(next, cause)
     }
-    /** `cause`: what ended the hold (pointerup, pointercancel, ...), for ui/ZoomDebug.tsx */
+    /** `cause`: what ended the hold (pointerup, pointercancel, ...) */
     const release = (cause = "release") => {
         orphaned = false
         if (timer !== null) {
