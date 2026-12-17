@@ -4,21 +4,15 @@ theme: 2 # /theme.css without the old short names: only --dimos-desktop--… var
 version: "0.4.53"
 uses:
     "@dimos-gateway":
-        # what's running (and its log dir, for recordings), then its Twist inputs, for the drive topic picker
-        - GET /active
-        - GET /catalog/blueprints/{name}
-        - GET /info
-        # robots.json's robot types, for the auto robot type
-        - GET /catalog/robots
-        # where recordings live: the gateway is the authority on the folder (DIMOS_APP's recordingsDir when it can't say)
-        - GET /history/recordings
-        # the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
-        - GET /history/{runId}/logs
-        # the running modules' RPCs: those that take no arguments are action bar buttons, a click calls one
-        - GET /active/modules
-        - POST /active/modules/{id}/rpcs/{name}
-        # dimos's message codec, for the planner's RPCs (dim-app's app.call)
-        - GET /msgs.js
+        - GET /active: what's running and its log dir (for recordings), for the drive topic picker
+        - GET /catalog/blueprints/{name}: the running blueprint's Twist inputs, for the drive topic picker
+        - GET /info: the running blueprint's Twist inputs, for the drive topic picker
+        - GET /catalog/robots: robots.json's robot types, for the auto robot type
+        - GET /history/recordings: where recordings live, since the gateway is the authority on the folder (DIMOS_APP's recordingsDir when it can't say)
+        - GET /history/{runId}/logs: the running blueprint's log, for the Logs panel and its chip (followed on the gateway's `log` event)
+        - GET /active/modules: the running modules' RPCs, whose no-argument ones are action bar buttons
+        - POST /active/modules/{id}/rpcs/{name}: calls a module's RPC when its action bar button is clicked
+        - GET /msgs.js: dimos's message codec, for the planner's RPCs (dim-app's app.call)
     "@desktop-gateway":
         # what this server reads of DIMOS_APP; `app check` says when Desktop doesn't set one, and a launch that
         # can't resolve one says so in this app's own log
@@ -37,25 +31,17 @@ uses:
                 required: false
                 description: where recordings go when the gateway can't say
         endpoints:
-            # recordings go to Desktop's shared folder; the recorder panel lists, downloads and deletes them there
-            - GET /recordings
-            - GET /recordings/{id}/file
-            - DELETE /recordings/{id}
-            # Desktop's default robot (ui.default_robot), for the auto robot type
-            - GET /settings
-            # dim-app's appInstalled (listApps): whether the Launcher / Recordings are there to point at
-            - GET /info/apps
-            # dim-app's notify (battery low), with the app's icon
-            - POST /ui/notifications
-            - GET /info/apps/{pkg}/icon
-            # dim-app's getZenoh: where the zenoh-gateway and this app's namespace are
-            - GET /management/gateways/zenoh
-            # the backend's page events when it can't open its own zenoh session (Desktop's relay)
-            - POST /ui/apps/{pkg}/frontend/{topic}
-            # the 3D view's one-time "Try right-click" tip
-            - POST /ui/narration
-            # on a Steam Deck opened outside Steam (the backend's api/host says so): the banner offering to open dimOS in Steam
-            - POST /ui/steam/open
+            - GET /recordings: lists the recordings in Desktop's shared folder, for the recorder panel
+            - GET /recordings/{id}/file: downloads a recording from Desktop's shared folder, for the recorder panel
+            - DELETE /recordings/{id}: deletes a recording from Desktop's shared folder, for the recorder panel
+            - GET /settings: Desktop's default robot (ui.default_robot), for the auto robot type
+            - GET /info/apps: dim-app's appInstalled (listApps), whether the Launcher and Recordings are there to point at
+            - POST /ui/notifications: dim-app's notify (battery low)
+            - GET /info/apps/{pkg}/icon: the app's icon on its notifications (battery low)
+            - GET /management/gateways/zenoh: dim-app's getZenoh, where the zenoh-gateway and this app's namespace are
+            - POST /ui/apps/{pkg}/frontend/{topic}: the backend's page events when it can't open its own zenoh session (Desktop's relay)
+            - POST /ui/narration: the 3D view's one-time "Try right-click" tip
+            - POST /ui/steam/open: on a Steam Deck opened outside Steam (the backend's api/host says so), the banner offering to open dimOS in Steam
     "@zenoh-gateway": ">=0.5 <0.6"
 # what the page does on the bus: all of it, as before (every stream it shows or drives); the RPCs it calls are listed
 zenoh:
