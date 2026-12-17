@@ -1,14 +1,12 @@
 // First-run messages over the 3D view: what's missing before the Controller can show or drive a robot, and a button to
-// the place that fixes it (the Launcher, filtered to blueprints that take cmd_vel). Live: they follow Desktop's `runs`
+// the place that fixes it (the Launcher). Live: they follow Desktop's `runs`
 // events (core/runs.ts) and the bridge's state, so the message goes away as soon as a blueprint starts.
 import { useEffect, useState } from "react"
 import { Button, EmptyState } from "dimos-react"
 import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import { appInstalled, type EmptyStateOptions, openApp, underDesktop } from "dimos-react/dim-app/desktop.js"
-import { takesVelocity } from "../core/cmdvel.ts"
 
-const LAUNCH_DRIVABLE = { stream: "cmd_vel" }
 const LAUNCH_ARM = { stream: "joint_command" }
 const REPLAY_HINT = "No robot? Turn on replay in the Launcher to drive a recorded one."
 /** A lost connection is usually Desktop restarting or a network blip that heals by itself: warn only past this. */
@@ -100,7 +98,8 @@ export function useOnboarding(app: ViewerApp): Onboarding {
     const runningKey = runs.running.join(",")
     const isArm = useStore(app.robot).type === "arm"
     const arm = useStore(app.arm.state)
-    const launch = isArm ? LAUNCH_ARM : LAUNCH_DRIVABLE
+    // a drivable robot needs no particular input (it may be driven other than by cmd_vel): the Launcher unfiltered
+    const launch = isArm ? LAUNCH_ARM : undefined
     const lostAWhile = useSustained(connection.state === "lost", LOST_WARN_AFTER_MS)
     const [noBlueprintDismissed, setNoBlueprintDismissed] = useState(readFlag)
     const anyRunning = runs.running.length > 0
@@ -164,17 +163,17 @@ export function useOnboarding(app: ViewerApp): Onboarding {
     const outside = runs.running.length === 0 && connection.topics.some((topic) => !/^\/rpc\b|^\/dimos\//.test(topic.name))
     if (runs.running.length === 0 && !outside && noBlueprintDismissed) {
         // dismissed: the 3D view shows whatever topics exist; there's nothing to drive, so no key guide
-        return { message: null, blocksDriving: true, reason: isArm ? "no arm blueprint is running" : "no blueprint with a cmd_vel input is running", launch }
+        return { message: null, blocksDriving: true, reason: isArm ? "no arm blueprint is running" : "no blueprint is running", launch }
     }
     if (runs.running.length === 0 && !outside) {
         return {
             blocksDriving: true,
-            reason: isArm ? "no arm blueprint is running" : "no blueprint with a cmd_vel input is running",
+            reason: isArm ? "no arm blueprint is running" : "no blueprint is running",
             launch,
             message: {
                 testId: "onboard-no-blueprint",
                 label: "No blueprint running",
-                title: isArm ? "You need to launch an arm blueprint before you can move an arm" : "You need to launch a blueprint with a cmd_vel topic before you can control a robot",
+                title: isArm ? "You need to launch an arm blueprint before you can move an arm" : "You need to launch a blueprint before you can control a robot",
                 body: isArm
                     ? "A blueprint is the software that connects to a robot. No arm? coordinator-mock or keyboard-teleop-xarm7 run a simulated one."
                     : `A blueprint is the software that connects to a robot. ${REPLAY_HINT}`,
@@ -201,25 +200,6 @@ export function useOnboarding(app: ViewerApp): Onboarding {
                 body: "None of its modules takes joint_command, ee_twist_command or gripper_command (dimos's ControlCoordinator does). You can still look at its topics here.",
                 actions: [
                     { label: "Open the Launcher", app: "launcher", params: LAUNCH_ARM },
-                    { label: "Just view", onClick: () => setDismissed(runningKey), primary: false },
-                ],
-            },
-        }
-    }
-    // no module of the running blueprints takes a velocity command (an input named *cmd_vel*): driving moves nothing
-    if (!isArm && takesVelocity(runs.blueprints) === false && dismissed !== runningKey) {
-        return {
-            blocksDriving: true,
-            reason: `${names} has no cmd_vel input`,
-            launch: LAUNCH_DRIVABLE,
-            message: {
-                testId: "onboard-no-cmd-vel",
-                tone: "warn",
-                label: "Nothing to drive",
-                title: `${names} has no cmd_vel input, so driving won't do anything`,
-                body: "None of its modules takes velocity commands (an input like cmd_vel or tele_cmd_vel). You can still look at its topics here. To drive, launch a blueprint that takes cmd_vel.",
-                actions: [
-                    { label: "Open the Launcher", app: "launcher", params: LAUNCH_DRIVABLE },
                     { label: "Just view", onClick: () => setDismissed(runningKey), primary: false },
                 ],
             },
