@@ -1,7 +1,7 @@
 // The robot namespace (core/namespace.ts): keys into it and back, the topics a page sees, the namespaces found, frames
 // stripped on the way in and given back on the way out, and the client that maps every key.
 import { assertEquals } from "jsr:@std/assert@1"
-import { cleanDomain, cleanNamespace, domainChange, domainOf, hasPlainStreams, startingDomain, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
+import { activeDomain, chooseDomain, saidDomain, setActiveDomain, startDomain, cleanDomain, cleanNamespace, domainChange, domainOf, hasPlainStreams, startingDomain, forgetFrames, fromWire, levelsOf, namespacedClient, namespacedTopics, pickDomain, prefixFrames, seenDomains, seenNamespaces, sentKeys, stripFrames, toWire, undomained } from "../src/core/namespace.ts"
 import { parseKey, type Topic } from "../src/core/transport.ts"
 
 const topic = (key: string) => parseKey(key) as Topic
@@ -105,7 +105,7 @@ Deno.test("the client maps every key: subscribe (and the messages' keys back), p
             calls.push(["subscribe", key])
             callback({ key })
         },
-        publisher: (key: string) => calls.push(["publisher", key]),
+        publisher: (key: string) => (calls.push(["publisher", key]), { key }),
         put: (key: string) => calls.push(["put", key]),
         lease: (options: { publish: string[] }) => calls.push(["lease", options.publish]),
         listTopics: (filter: string) => calls.push(["listTopics", filter]),
@@ -154,8 +154,10 @@ Deno.test("run domain: domains on the bus, a domained key's plain form", () => {
 
 Deno.test("run domain: the running run's own when it's there, none for a plain run, else the current one or the newest", () => {
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], "20261120-090000-a", ""), "20261120-090000-a")
-    // a plain `dimos run` is running: its streams are at dimos/, whatever else is on the bus
-    assertEquals(pickDomain(["20261120-090000-a"], "20261120-110000-plain", "20261120-090000-a"), "")
+    // a plain `dimos run` is running: once its streams show at dimos/, whatever else is on the bus
+    assertEquals(pickDomain(["20261120-090000-a"], "20261120-110000-plain", "20261120-090000-a", true), "")
+    // its streams haven't shown anywhere yet (still starting): the page stays where it is, no guessing by time
+    assertEquals(pickDomain(["20261120-090000-a"], "20261120-110000-plain", "20261120-090000-a"), "20261120-090000-a")
     // no run here (this machine only hosts a fragment, or there's no Desktop)
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], null, ""), "20261120-101500-go2")
     assertEquals(pickDomain(["20261120-090000-a", "20261120-101500-go2"], null, "20261120-090000-a"), "20261120-090000-a")
@@ -174,14 +176,64 @@ Deno.test("run domain: the page starts under the running run's own, else its las
     assertEquals(startingDomain("", "run3", "run2"), "run3")
 })
 
-Deno.test("run domain: a change reloads, except leaving one the page just came up in before its run has had time to show", () => {
-    assertEquals(domainChange(["run1"], "run1", "", 2000, 20000), "run1")
-    assertEquals(domainChange(["run1"], "run1", "run1", 2000, 20000), null)
-    assertEquals(domainChange([], null, "", 2000, 20000), null)
-    assertEquals(domainChange([], null, "run1", 2000, 20000), null)
-    assertEquals(domainChange([], null, "run1", 25000, 20000), "")
-    assertEquals(domainChange(["run2"], "run2", "run1", 2000, 20000), "run2")
-    assertEquals(domainChange(["run1"], "plain", "run1", 2000, 20000), "")
+Deno.test("run domain: the move follows the bus, never a wait", () => {
+    assertEquals(domainChange(["run1"], { runId: "run1" }, ""), "run1")
+    assertEquals(domainChange(["run1"], { runId: "run1" }, "run1"), null)
+    assertEquals(domainChange([], { runId: null }, ""), null)
+    assertEquals(domainChange([], { runId: null }, "run1"), "")
+    assertEquals(domainChange(["run2"], { runId: "run2" }, "run1"), "run2")
+    // a plain run whose streams haven't shown yet: stay; once they show at dimos/: leave
+    assertEquals(domainChange(["run1"], { runId: "plain" }, "run1"), null)
+    assertEquals(domainChange(["run1"], { runId: "plain" }, "run1", true), "")
+})
+
+Deno.test("run domain: what Desktop's gateway says the run's is wins over the bus", () => {
+    // a plain run (domain ""): out of the run's id at once, though asks or leftovers are under it
+    assertEquals(domainChange(["run1"], { runId: "run1", domain: "" }, "run1"), "")
+    assertEquals(domainChange([], { runId: "run1", domain: "run1" }, ""), "run1")
+    assertEquals(domainChange(["run1"], { runId: "run1", domain: "run1" }, "run1"), null)
+    // an older gateway (no domain): the bus decides
+    assertEquals(domainChange(["run1"], { runId: "run1" }, ""), "run1")
+    assertEquals([saidDomain({ running: true, domain: "" }), saidDomain({ running: true, domain: "run1" }), saidDomain({ running: true }), saidDomain({ running: false, domain: null })], ["", "run1", undefined, undefined])
+})
+
+Deno.test("run domain: the page starts under what the gateway says, with no guess", () => {
+    startDomain({ runId: "run2", domain: "" })
+    assertEquals(activeDomain(), "")
+    startDomain({ runId: "run2", domain: "run2" })
+    assertEquals(activeDomain(), "run2")
+    setActiveDomain("")
+})
+
+Deno.test("run domain: a move is in place: new subscriptions and the page's publishers go under the new domain", () => {
+    forgetFrames()
+    setActiveDomain("run1")
+    const calls: string[][] = []
+    const raw = {
+        subscribe(key: string) {
+            calls.push(["subscribe", key])
+        },
+        publisher(key: string) {
+            calls.push(["publisher", key])
+            return { put: () => calls.push(["put", key]), close: () => calls.push(["close", key]) }
+        },
+    }
+    const client = namespacedClient(raw, "")
+    const drive = client.publisher("dimos/cmd_vel/geometry_msgs.Twist")
+    drive.put()
+    chooseDomain("", "plain")
+    assertEquals(activeDomain(), "")
+    drive.put()
+    client.subscribe("dimos/odom/nav_msgs.Odometry")
+    assertEquals(calls, [
+        ["publisher", "dimos-domains/run1/cmd_vel/geometry_msgs.Twist"],
+        ["put", "dimos-domains/run1/cmd_vel/geometry_msgs.Twist"],
+        ["close", "dimos-domains/run1/cmd_vel/geometry_msgs.Twist"],
+        ["publisher", "dimos/cmd_vel/geometry_msgs.Twist"],
+        ["put", "dimos/cmd_vel/geometry_msgs.Twist"],
+        ["subscribe", "dimos/odom/nav_msgs.Odometry"],
+    ])
+    setActiveDomain("")
 })
 
 Deno.test("run domain: the client maps every key into it, and the messages' keys back", () => {
@@ -192,7 +244,7 @@ Deno.test("run domain: the client maps every key into it, and the messages' keys
             calls.push(["subscribe", key])
             callback({ key: key.replace("**", "odom/nav_msgs.Odometry") })
         },
-        publisher: (key: string) => calls.push(["publisher", key]),
+        publisher: (key: string) => (calls.push(["publisher", key]), { key }),
         lease: (options: { publish: string[] }) => calls.push(["lease", options.publish]),
         listTopics: (filter: string) => calls.push(["listTopics", filter]),
     }
@@ -224,14 +276,14 @@ Deno.test("run domain: a domain only the page's own sends are in (a dead run it 
 Deno.test("run domain: the server's URDF asks into the running run's id don't move the page out of a plain run", () => {
     const asks = ["dimos-domains/run1/file_request/std_msgs.String", "dimos-domains/run1/render_file_request/std_msgs.String"]
     assertEquals(seenDomains(asks), [])
-    assertEquals(domainChange(seenDomains(asks), "run1", "", 2000, 20000, hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"])), null)
-    assertEquals(domainChange(seenDomains(asks), "run1", "run1", 30000, 20000, true), "")
+    assertEquals(domainChange(seenDomains(asks), { runId: "run1" }, "", hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"])), null)
+    assertEquals(domainChange(seenDomains(asks), { runId: "run1" }, "run1", true), "")
 })
 
 Deno.test("run domain: streams at plain dimos/ (a robot's drivers with no run) take the page out of a leftover run's domain", () => {
     const sent = new Set(["dimos/named_locations_request/std_msgs.String"])
     assertEquals(hasPlainStreams(["dimos/front_camera/foxglove_msgs.CompressedVideo"], sent), true)
     assertEquals(hasPlainStreams(["dimos/named_locations_request/std_msgs.String", "dimos/events/x", "dimos/rpc/stand"], sent), false)
-    assertEquals(domainChange(["old"], null, "old", 2000, 20000, true), "")
-    assertEquals(domainChange(["old"], null, "old", 2000, 20000, false), null)
+    assertEquals(domainChange(["old"], { runId: null }, "old", true), "")
+    assertEquals(domainChange(["old"], { runId: null }, "old", false), null)
 })

@@ -8,15 +8,16 @@
 // have a robot. A change reloads the page, so every subscription and publisher is made again under it.
 // The run domain is the same idea one level out: a hosted run (`dimos host`, every fragment pinned to its run's
 // zenoh_domain) puts its streams at `dimos-domains/<run id>/<topic>/<type>`; with one active the page sees them at
-// `dimos/<topic>/<type>` (toWire adds it last, fromWire takes it off first). Which one is the bus's call (chooseDomain:
-// the active run's id when its domain is there, else the newest one seen); a change reloads the page under it.
+// `dimos/<topic>/<type>` (toWire adds it last, fromWire takes it off first). Which one: what Desktop's gateway says the
+// running run's is (/active domain), else the bus's call (pickDomain); a change moves the page in place (chooseDomain:
+// subscriptions and publishers are made again under it, no reload).
 // Pure parts: test/namespace.test.ts.
 import { Store } from "./store.ts"
 import { parseKey, type Topic } from "./transport.ts"
 import { readLocal, writeLocal } from "./videoQuality.ts"
 
 const STORAGE_KEY = "lv.namespace"
-/** the run domain the page last ran under: only where it starts, discovery corrects it (one reload) */
+/** the run domain the page last ran under: only where it starts, discovery corrects it (in place) */
 const DOMAIN_KEY = "lv.runDomain"
 /** the running run's id when the page last chose its domain: that run's choice (none, for a plain run) is kept */
 const DOMAIN_RUN_KEY = "lv.runDomainRun"
@@ -64,7 +65,7 @@ export function setActiveNamespace(name: string) {
 
 // ---- the run domain: `dimos-domains/<run id>/…` ----
 
-/** the run domain this page runs under ("" = none: streams at dimos/…), fixed until it reloads */
+/** the run domain this page runs under ("" = none: streams at dimos/…); it moves in place (chooseDomain) */
 let domain = ""
 export const activeDomain = () => domain
 
@@ -72,28 +73,35 @@ export const activeDomain = () => domain
 export const cleanDomain = (name: unknown) => typeof name === "string" && /^[A-Za-z0-9_.-]+$/.test(name) ? name : ""
 
 /**
- * Takes the run domain the page starts under (call once, before connecting): the running run's own when Desktop says
- * which run that is, else the one it last ran under. Starting under none instead cost every new browser (and every new
- * run) a whole second page load: discovery found the run's domain and reloaded into it ~10 s in. A plain run's page
- * (streams at dimos/) leaves the guess for none once discovery has had TOPIC_FORGET_MS to see the run's domain, and
- * stays out of it for that run (else every load guessed it again and reloaded out ~20 s in, forever).
+ * Takes the run domain the page starts under (call once, before connecting): the running run's as Desktop's gateway
+ * says it (/active domain; "" = a plain run, streams at dimos/), else from a gateway that doesn't say: the one chosen
+ * last under this run, else the running run's id, else the one it last ran under. A wrong start costs no reload:
+ * discovery moves the page in place.
  */
-export function startDomain(runningRunId: string | null = null) {
-    domain = startingDomain(cleanDomain(readLocal<string>(DOMAIN_KEY, "")), runningRunId, readLocal<string | null>(DOMAIN_RUN_KEY, null))
+export function startDomain(run: RunningRun | string | null = null) {
+    const { runId, domain: said } = typeof run === "string" || run === null ? { runId: run, domain: undefined } : run
+    domain = said !== undefined ? said : startingDomain(cleanDomain(readLocal<string>(DOMAIN_KEY, "")), runId, readLocal<string | null>(DOMAIN_RUN_KEY, null))
 }
+
+/** the running run as Desktop's gateway (/active) says: its id, and its run domain ("" = plain dimos/; undefined = a gateway that doesn't say) */
+export type RunningRun = { runId: string | null; domain?: string }
+
+/** /active's domain: a string the run's ("" = plain), undefined when nothing runs or the gateway doesn't say */
+export const saidDomain = (active: { running?: unknown; domain?: unknown } | null | undefined) =>
+    active?.running && typeof active.domain === "string" ? cleanDomain(active.domain) : undefined
 
 /** the domain chosen last when it was chosen under this run, else the running run's domain when a run is known, else the last one */
 export const startingDomain = (last: string, runningRunId: string | null, lastRunId: string | null = null) =>
     runningRunId && lastRunId === runningRunId ? last : runningRunId ?? last
 
-/** the running run's id from Desktop's dimos gateway (/active), null when none runs or there's no Desktop to ask */
-export async function runningRunId(url: URL): Promise<string | null> {
+/** the running run from Desktop's dimos gateway (/active): runId null when none runs or there's no Desktop to ask */
+export async function runningRun(url: URL): Promise<RunningRun> {
     try {
         const response = await fetch(url)
         const active = response.ok ? await response.json() : null
-        return active?.running && typeof active.runId === "string" && active.runId ? active.runId : null
+        return { runId: active?.running && typeof active.runId === "string" && active.runId ? active.runId : null, domain: saidDomain(active) }
     } catch {
-        return null
+        return { runId: null }
     }
 }
 
@@ -102,11 +110,11 @@ export function setActiveDomain(name: string) {
     domain = cleanDomain(name)
 }
 
-/** The page moves to another run domain ("" = none): kept for this browser, and the page reloads under it. */
+/** The page moves to another run domain ("" = none), in place: kept for this browser (with the run it was chosen under); new keys go there at once, the transport makes its subscriptions and publishers again under it. */
 export function chooseDomain(name: string, runningRunId: string | null = null) {
-    writeLocal(DOMAIN_KEY, cleanDomain(name))
+    domain = cleanDomain(name)
+    writeLocal(DOMAIN_KEY, domain)
     writeLocal(DOMAIN_RUN_KEY, runningRunId)
-    location.reload()
 }
 
 const DOMAIN_KEY_PATTERN = /^dimos-domains\/([A-Za-z0-9_.-]+)\//
@@ -135,14 +143,14 @@ export const hasPlainStreams = (keys: string[], sent: ReadonlySet<string> = new 
     keys.some((key) => key.startsWith("dimos/") && !SPECIAL.test(key) && !controllerSent(fromWire(key, active, ""), sent))
 
 /**
- * The run domain the page belongs in: the running run's own (Desktop's /active runId) when it's on the bus; none when a
- * run is running outside any (a plain `dimos run`) or streams are at plain dimos/ (a robot's own drivers, a board's
- * fragment); with no run known and nothing plain, the current one while it's there, else the newest (run ids start with
- * their date and time).
+ * The run domain the page belongs in, from what the bus shows: the running run's own (Desktop's /active runId) when
+ * it's on the bus; none when streams are at plain dimos/ (a plain `dimos run`, a robot's own drivers, a board's
+ * fragment); while neither shows yet (the run still starting), where it is; with no run known and nothing plain, the
+ * current one while it's there, else the newest (run ids start with their date and time).
  */
 export function pickDomain(domains: string[], runId: string | null, current: string, plainStreams = false): string {
     if (runId) {
-        return domains.includes(runId) ? runId : ""
+        return domains.includes(runId) ? runId : plainStreams ? "" : current
     }
     if (plainStreams) {
         return ""
@@ -153,16 +161,10 @@ export function pickDomain(domains: string[], runId: string | null, current: str
     return [...domains].sort().at(-1) ?? ""
 }
 
-/**
- * After a discovery round: the domain to reload under, or null to stay. A page that just came up under a domain whose
- * streams it hasn't heard yet waits `settleMs` (the run may still be starting) before leaving it for none.
- */
-export function domainChange(domains: string[], runId: string | null, current: string, uptimeMs: number, settleMs: number, plainStreams = false): string | null {
-    const wanted = pickDomain(domains, runId, current, plainStreams)
-    if (wanted === current || (!wanted && current && !domains.includes(current) && uptimeMs < settleMs)) {
-        return null
-    }
-    return wanted
+/** After a discovery round: the domain to move to, or null to stay. What the gateway says wins; else the bus's call. */
+export function domainChange(domains: string[], run: RunningRun, current: string, plainStreams = false): string | null {
+    const wanted = run.domain !== undefined ? run.domain : pickDomain(domains, run.runId, current, plainStreams)
+    return wanted === current ? null : wanted
 }
 
 /** dimos keys that aren't topics: Desktop's events and the like, never namespaced; dimos's RPCs (dimos/rpc/<name>) stay out of a run domain too */
@@ -348,9 +350,10 @@ const KEYED = new Set(["publisher", "get", "querier", "put", "delete", "declareQ
  * messages come back with the page's key), publishers, puts, gets, the lease's keys. Topic discovery (listTopics) stays
  * raw: the transport lists everything and picks (namespacedTopics). Also notes the keys the page sends on (sentKeys).
  */
-export function namespacedClient<T extends object>(client: T, namespace = active, runDomain = domain): T {
-    const toWireKey = (key: string) => toWire(key, namespace, runDomain)
-    const fromWireKey = (key: string) => fromWire(key, namespace, runDomain)
+export function namespacedClient<T extends object>(client: T, namespace = active, runDomain?: string): T {
+    // the run domain now (it moves in place): a subscription keeps the one it was made under (the transport makes it again on a move)
+    const domainNow = () => runDomain ?? domain
+    const toWireKey = (key: string) => toWire(key, namespace, domainNow())
     return new Proxy(client, {
         get(target, prop) {
             const value = Reflect.get(target, prop, target)
@@ -358,13 +361,21 @@ export function namespacedClient<T extends object>(client: T, namespace = active
                 return value
             }
             if (prop === "subscribe" || prop === "livelinessSubscribe") {
-                return (key: string, options: unknown, callback: (message: { key: string }) => void) =>
-                    value.call(target, toWireKey(key), options, (message: { key: string }) =>
-                        callback(message && typeof message.key === "string" ? Object.assign(message, { key: fromWireKey(message.key) }) : message))
+                return (key: string, options: unknown, callback: (message: { key: string }) => void) => {
+                    const under = domainNow()
+                    return value.call(target, toWire(key, namespace, under), options, (message: { key: string }) =>
+                        callback(message && typeof message.key === "string" ? Object.assign(message, { key: fromWire(message.key, namespace, under) }) : message))
+                }
+            }
+            if (prop === "publisher") {
+                return (key: string, ...rest: unknown[]) => {
+                    sentKeys.add(key)
+                    return followingPublisher(() => value.call(target, toWireKey(key), ...rest), domainNow)
+                }
             }
             if (KEYED.has(prop as string)) {
                 return (key: unknown, ...rest: unknown[]) => {
-                    if ((prop === "put" || prop === "publisher") && typeof key === "string") {
+                    if (prop === "put" && typeof key === "string") {
                         sentKeys.add(key)
                     }
                     return value.call(target, typeof key === "string" ? toWireKey(key) : key, ...rest)
@@ -381,6 +392,28 @@ export function namespacedClient<T extends object>(client: T, namespace = active
                 }
             }
             return value.bind(target)
+        },
+    })
+}
+
+/**
+ * A publisher that follows the run domain: the page keeps one for good (drive, Joy, the arm), so when the domain moves
+ * it closes the one on the old key and declares the same on the new key the next time it's used.
+ */
+function followingPublisher<P extends object>(declare: () => P, domainNow: () => string): P {
+    let current = { under: domainNow(), publisher: declare() }
+    const now = () => {
+        if (current.under !== domainNow()) {
+            ;(current.publisher as { close?: () => void }).close?.()
+            current = { under: domainNow(), publisher: declare() }
+        }
+        return current.publisher
+    }
+    return new Proxy(current.publisher, {
+        get(_target, prop) {
+            const publisher = now()
+            const value = Reflect.get(publisher, prop, publisher)
+            return typeof value === "function" ? value.bind(publisher) : value
         },
     })
 }

@@ -4,6 +4,7 @@
 import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
 import type { Module } from "./cmdvel.ts"
+import { saidDomain } from "./namespace.ts"
 
 export interface RunState {
     /** false until the first answer (or when there's no Desktop dimos API here: dev server, remote robot) */
@@ -18,11 +19,13 @@ export interface RunState {
     starting: string | null
     /** the running run's id (Desktop's /active runId; a hosted run's streams are in its run domain, core/namespace.ts); null = none or unknown */
     runId: string | null
+    /** its run domain as Desktop's gateway says (/active domain; "" = plain dimos/), undefined when nothing runs or the gateway doesn't say */
+    domain?: string
     /** each running blueprint's modules and their streams (Desktop's /gateways/dimos/catalog/blueprints/<name>); null = unknown */
     blueprints: Record<string, Module[] | null>
 }
 
-type Active = { running?: boolean; runId?: string | null; blueprint?: string | null; launch?: { blueprint?: string; phase?: string } | null }
+type Active = { running?: boolean; runId?: string | null; domain?: string | null; blueprint?: string | null; launch?: { blueprint?: string; phase?: string } | null }
 type Blueprint = { modules?: Module[] }
 
 const desktopUrl = (path: string) => new URL(`../../${path}`, location.href)
@@ -106,10 +109,10 @@ export class RunWatch {
                 }
             }
             const runId = active.running && typeof active.runId === "string" && active.runId ? active.runId : null
-            this.state.set({ known: true, desktop: true, dimosInstalled, running: [...running], starting, runId, blueprints })
+            this.state.set({ known: true, desktop: true, dimosInstalled, running: [...running], starting, runId, domain: saidDomain(active), blueprints })
         } catch {
             // no Desktop dimos API here (dev server, remote robot): the profile's list and the bridge are enough
-            this.state.update({ known: true, desktop: false, dimosInstalled, runId: null })
+            this.state.update({ known: true, desktop: false, dimosInstalled, runId: null, domain: undefined })
         }
     }
 }

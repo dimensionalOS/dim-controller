@@ -155,8 +155,8 @@ export class Connection {
     readonly lease = new LeaseKeeper()
     /** key on the wire → the page's subscriptions on it (core/bandwidth.ts's overrides apply under each) */
     readonly consumers = new Store<Record<string, Consumer>>({})
-    /** what runs (core/runs.ts's RunWatch state): its runId says which run domain is the page's; unset = never leave the one it started in */
-    #run: (() => { known: boolean; runId: string | null }) | null = null
+    /** what runs (core/runs.ts's RunWatch state): its domain (or else its runId and the bus) says which run domain is the page's; unset = never leave the one it started in */
+    #run: (() => { known: boolean; runId: string | null; domain?: string }) | null = null
     /** topic key → messages the gateway dropped for the link in the last second (queue full, too old, part-sent), and since subscribing */
     readonly drops = new Store<Record<string, { perSecond: number; total: number }>>({})
 
@@ -201,8 +201,8 @@ export class Connection {
         return this.client
     }
 
-    /** Follows the run (its id picks the run domain, core/namespace.ts's pickDomain); call before start. */
-    followRun(run: () => { known: boolean; runId: string | null }) {
+    /** Follows the run (its domain, else its id and the bus, picks the run domain: core/namespace.ts's domainChange); call before start. */
+    followRun(run: () => { known: boolean; runId: string | null; domain?: string }) {
         this.#run = run
     }
 
@@ -252,8 +252,6 @@ export class Connection {
         const lastSeen = new Map<string, { topic: Topic; at: number }>()
         // each run domain's keys, by when last seen (TOPIC_FORGET_MS, as topics)
         const domainsSeen = new Map<string, number>()
-        const startedAt = Date.now()
-        const domain = activeDomain()
         for (;;) {
             try {
                 const [plain, domained] = await Promise.all([client.listTopics("dimos/**", { probeMs: 800 }), client.listTopics("dimos-domains/**", { probeMs: 800 }).catch(() => [])])
@@ -268,12 +266,13 @@ export class Connection {
                 }
                 const run = this.#run?.()
                 if (run?.known) {
-                    const next = domainChange([...domainsSeen.keys()], run.runId, domain, now - startedAt, TOPIC_FORGET_MS, hasPlainStreams(plain.map((topic) => topic.key), sentKeys))
+                    const next = domainChange([...domainsSeen.keys()], run, activeDomain(), hasPlainStreams(plain.map((topic) => topic.key), sentKeys))
                     if (next !== null) {
-                        chooseDomain(next, run.runId)
-                        return
+                        this.#moveDomain(next, run.runId)
+                        lastSeen.clear()
                     }
                 }
+                const domain = activeDomain()
                 // the page's run domain's streams by their dimos/ keys; with one, the plain dimos/ ones are Desktop's and other runs'
                 const ours = domain ? domained.filter((topic) => domainOf(topic.key) === domain).map((topic) => ({ ...topic, key: undomained(topic.key) })) : plain
                 const seen = rememberTopics(lastSeen, ours.map((topic) => parseKey(topic.key)).filter((topic): topic is Topic => topic !== null), now)
@@ -289,6 +288,21 @@ export class Connection {
             }
             await new Promise((resolve) => setTimeout(resolve, DISCOVERY_MS))
         }
+    }
+
+    /**
+     * Moves the page to another run domain in place (no reload): every subscription is made again under it, the
+     * publishers follow on their next use (core/namespace.ts's followingPublisher), the drive lease is taken again on
+     * the new keys with the next command, and the topic list starts from what was seen there last.
+     */
+    #moveDomain(name: string, runId: string | null) {
+        chooseDomain(name, runId)
+        for (const subscription of this.#subscriptions) {
+            subscription.reopen()
+        }
+        this.lease.sessionReplaced()
+        this.status.update({ domain: activeDomain(), topics: cachedTopics(activeDomain()) })
+        this.#refreshConsumers()
     }
 
     /**
@@ -523,7 +537,7 @@ export class LiveSubscription {
         this.#override = override
         this.#apply().catch((error) => {
             console.warn(`[bandwidth] ${this.key}: the gateway refused the change (${error?.message ?? error}); resubscribing`)
-            this.#reopen()
+            this.reopen()
         })
     }
     async #apply() {
@@ -542,7 +556,7 @@ export class LiveSubscription {
         const next = this.options
         const { update, resubscribe } = optionDiff(this.#running, next)
         if (resubscribe) {
-            return this.#reopen()
+            return this.reopen()
         }
         if (!Object.keys(update).length) {
             return
@@ -550,7 +564,8 @@ export class LiveSubscription {
         this.#running = next
         await handle.update(update)
     }
-    #reopen() {
+    /** Closes it and opens it again (on a run domain move: the same key, now under the new domain). */
+    reopen() {
         const client = this.openable()
         this.close()
         if (client) {
