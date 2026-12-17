@@ -40,7 +40,7 @@ pub struct Api {
     pub annotations: Arc<Annotations>,
     pub settings: Arc<Settings>,
     pub drive: Arc<Drive>,
-    /// the arm target and plan the pages share, and dim-controller's hook in the planner's process
+    /// the arm target and plan the pages share
     pub manipulation: Arc<Manipulation>,
     /// Desktop's own HTTP API (DIMOS_APP's `desktopUrl`): the running dimos's log dirs
     pub desktop_url: Arc<String>,
@@ -161,19 +161,14 @@ pub fn routes() -> Routes<Api> {
         .endpoint("POST", "api/drive/arm", "an older script arms driving first (never needed now)", "No-op, kept for older callers: driving needs no arming (always armed). Use api/drive/stop to stop. Returns {armed: true, note}.", json!({ "armed": b("ignored"), "source": s("ignored") }), arm)
         .endpoint("POST", "api/drive", "you need to drive or turn the robot", "Drive the robot: publish a Twist (linear [x, y, z] m/s, angular [x, y, z] rad/s, each within ±5) at 10 Hz for seconds (default 1, at most 10), then a second of zeros. No arming needed. topic: default the drive panel's, else the cmd_vel on the bus. dryRun=true only says what it would send. A new command or a stop replaces a running one; every open page shows it. Returns {key, linear, angular, seconds, hz, messages (how many it sends), dryRun, source}; 400 for a speed, duration or topic out of range.", json!({ "linear": vec3("m/s, robot frame (x forward, y left)"), "angular": vec3("rad/s (z = turn left)"), "seconds": n("default 1, at most 10"), "topic": s("e.g. /cmd_vel"), "dryRun": b("send nothing, say what would be sent"), "source": s("who is driving, shown on the page (default agent)") }), drive_robot)
         .endpoint("POST", "api/drive/stop", "you need the robot to stop moving", "Stop driving: cancels a running drive command and sends a second of zeros. Returns what it sends, as api/drive does (a zero Twist); 400 for a bad topic.", json!({ "topic": s("default as for api/drive"), "dryRun": b("send nothing, say what would be sent") }), stop_robot)
-        // the arm's planner (dimos's ManipulationModule, whose RPCs the pages call): the target and plan the pages share, and the hook
-        .endpoint("GET", "api/manipulation", "you need the arm target or plan the controller's pages show", "What the controller's pages share of the arm planner (dimos's ManipulationModule; its state, groups, planning and execution are its own RPCs, which the pages call): the target shown as the ghost arm, the plan last made (id, groups, mode, duration, jointNames, times, positions, target), and the hook's info (null when it isn't loaded).", json!({}), manipulation_status)
+        // the arm's planner (dimos's ManipulationModule, whose RPCs the pages call): the target and plan the pages share
+        .endpoint("GET", "api/manipulation", "you need the arm target or plan the controller's pages show", "What the controller's pages share of the arm planner (dimos's ManipulationModule; its state, groups, planning and execution are its own RPCs, which the pages call): the target shown as the ghost arm, the plan last made (id, groups, mode, duration, jointNames, times, positions, target).", json!({}), manipulation_status)
         .endpoint("POST", "api/manipulation/target", "you want to set or clear where the arm should go (moves nothing)", "Set the target every open page shows as the ghost arm (it moves nothing): groups (the planning groups selected, default [manipulator]) with joints {name: radians} and/or poses {group: {position [x, y, z], orientation [x, y, z, w], frame (default world)}} (or one pose for the first group), source joints | cartesian (which was edited), preset (the name of the preset it came from, shown only). clear=true removes the target.", json!({ "groups": json!({ "type": "array", "description": "planning group ids" }), "joints": json!({ "type": "object", "description": "joint name -> radians" }), "poses": json!({ "type": "object", "description": "group -> {position, orientation, frame}" }), "pose": json!({ "type": "object", "description": "the first group's pose" }), "source": s("joints | cartesian"), "preset": s("the preset it came from (current | init | home)"), "clear": b("remove the target") }), manipulation_target)
         .endpoint("POST", "api/manipulation/plan", "you made an arm plan every open page should show and run", "Keep a plan made by the ManipulationModule (plan_to_joints / plan_to_poses, as summarized by a page: id, groups, mode, duration, jointNames, times, positions) with the target it was made for: every open page draws its path, and Preview and Execute use it. plan null drops it.", json!({ "plan": required(json!({ "type": ["object", "null"], "description": "{id, groups, mode, duration, jointNames, times, positions}" })), "target": json!({ "type": "object", "description": "the target it was planned to" }) }), manipulation_plan)
-        .endpoint("POST", "api/manipulation/cartesian", "you want a straight-line TCP plan for the arm", "Plan a straight TCP path to poses {group: {position, orientation, frame}} in the planner's process (needs the hook), the auxiliary groups held; speed 0.05-1. Answers as plan_to_poses does: status {name}, message, plan {plan_id, trajectory {duration, joint_names, points}}. The plan isn't kept: api/manipulation/plan keeps it.", json!({ "poses": required(json!({ "type": "object", "description": "group -> {position, orientation, frame}" })), "auxiliary": json!({ "type": "array", "description": "groups that keep their joints" }), "speed": n("0.05-1") }), manipulation_cartesian)
         .endpoint("POST", "api/manipulation/preview", "you want to show the planned arm motion without moving the arm", "Play the kept plan on the ghost arm in every open page (the real arm doesn't move).", json!({}), manipulation_preview)
-        .endpoint("POST", "api/manipulation/evaluate", "you want to check an arm target before planning", "Check a target the way viser's panel does, in the planner's process (needs the hook): collision-aware IK for poses, collision and limits for joints. Body: a target (groups, joints or poses, source). Answers success, collision_free, status (FEASIBLE, COLLISION, NO_SOLUTION, INVALID...), message, joints (the IK's for poses), poses (each group's tip for joints).", json!({ "groups": json!({ "type": "array" }), "joints": json!({ "type": "object" }), "poses": json!({ "type": "object" }), "source": s("joints | cartesian") }), manipulation_evaluate)
-        .endpoint("GET", "api/manipulation/scene", "you need the arm planning scene's shapes and grasp proposals", "What viser draws besides the arm (needs the hook): obstacles with their shapes (box, sphere, cylinder, mesh vertices/faces, octree points), grasp proposals (pose, score; best first), the last preview; each with a version, left out when ?obstacles=&grasps=&preview= already has it. Without the hook: hook false and no obstacles (the planner's get_obstacles RPC has their poses).", json!({}), manipulation_scene)
-        .endpoint("GET", "api/manipulation/hook", "you need to know whether the controller's planner hook is loaded or installed", "dim-controller's hook in the blueprint's process: loaded (its info: pid, python, groups, joint topology) and installed (per running dimos run's venv).", json!({}), manipulation_hook)
-        .endpoint("POST", "api/manipulation/hook/install", "you want the controller's planner hook installed into the running blueprint", "Install (uninstall=true: remove) the hook into the venv of every running dimos run, or venv; it loads when the blueprint restarts.", json!({ "venv": s("a venv or its python (default: every running dimos run's)"), "uninstall": b("") }), manipulation_hook_install)
         .endpoint("GET", "api/manipulation/poses", "you need the arm poses saved for a robot", "The arm poses saved for a robot model (robot: its URDF name), from ~/.dimos/app_data/manip_data/<robot>/poses.yaml: poses [{name, color, target}] (target as api/manipulation/target takes it; setting it moves nothing).", json!({ "robot": required(s("the URDF's name, e.g. r1pro")) }), manipulation_poses)
         .endpoint("PUT", "api/manipulation/poses", "you want to change the arm poses saved for a robot", "Replace the arm poses saved for a robot model (the whole list, in order); every open page shows them.", json!({ "robot": required(s("the URDF's name")), "poses": required(json!({ "type": "array", "description": "[{name, color (CSS, optional), target {groups, joints, poses, source}}]" })) }), save_manipulation_poses)
-        .endpoint("PATCH", "api/manipulation/options", "you want to change the arm view's planner options", "The arm 3D view's planner options (lv.manip), applied in every open page: mode (joint | cartesian: what the gizmo and sliders set), speed (next plan's speed scale 0.05-1), display (visual | collision | both: the arm's geometry), obstacles (draw the planning scene's obstacles), grasps (draw the grasp proposals), grid (the ground grid), interact (the 3D arm and gizmo are shown).", json!({ "mode": s("joint | cartesian"), "speed": n("0.05-1"), "display": s("visual | collision | both"), "obstacles": b(""), "grasps": b(""), "grid": b(""), "interact": b("") }), manipulation_options)
+        .endpoint("PATCH", "api/manipulation/options", "you want to change the arm view's planner options", "The arm 3D view's planner options (lv.manip), applied in every open page: mode (joint | cartesian: what the gizmo and sliders set), speed (next plan's speed scale 0.05-1), display (visual | collision | both: the arm's geometry), obstacles (draw the planner's obstacles, as axes at their poses), grid (the ground grid), interact (the 3D arm and gizmo are shown).", json!({ "mode": s("joint | cartesian"), "speed": n("0.05-1"), "display": s("visual | collision | both"), "obstacles": b(""), "grid": b(""), "interact": b("") }), manipulation_options)
         // the page's plumbing: its event socket, its reports, its answers to the backend's capture requests
         .plumbing("POST", "api/pages/{page}", annotations::report_page)
         .plumbing("POST", "api/pages/{page}/close", annotations::close_page)
@@ -346,7 +341,7 @@ async fn stop_robot(Extract(api): Extract<Api>, Body(body): Body) -> Response {
 }
 
 async fn manipulation_status(Extract(api): Extract<Api>) -> Response {
-    Json(api.manipulation.status().await).into_response()
+    Json(api.manipulation.status()).into_response()
 }
 
 async fn manipulation_target(Extract(api): Extract<Api>, Body(body): Body) -> Response {
@@ -380,18 +375,6 @@ async fn manipulation_plan(Extract(api): Extract<Api>, Body(body): Body) -> Resp
     Json(json!({ "ok": true, "plan": plan })).into_response()
 }
 
-/// viser's Cartesian plan through the hook: a straight TCP path.
-async fn manipulation_cartesian(Extract(api): Extract<Api>, Body(body): Body) -> Response {
-    if !body["poses"].as_object().is_some_and(|poses| !poses.is_empty()) {
-        return error_response(StatusCode::BAD_REQUEST, "poses: {group: {position, orientation, frame}}");
-    }
-    let request = json!({ "poses": body["poses"], "auxiliary": body["auxiliary"], "speed": body["speed"] });
-    match api.manipulation.hook("plan_cartesian", &request, std::time::Duration::from_secs(20)).await {
-        Ok(result) => Json(result).into_response(),
-        Err(error) => error_response(StatusCode::SERVICE_UNAVAILABLE, error),
-    }
-}
-
 async fn manipulation_preview(Extract(api): Extract<Api>) -> Response {
     let Some(plan) = api.manipulation.plan() else {
         return error_response(StatusCode::CONFLICT, "no plan to preview: Plan first");
@@ -401,55 +384,6 @@ async fn manipulation_preview(Extract(api): Extract<Api>) -> Response {
     Json(json!({ "ok": true, "pages": pages, "duration": plan["duration"] })).into_response()
 }
 
-/// viser's target check through the hook: collision-aware IK for poses, state validity for joints.
-async fn manipulation_evaluate(Extract(api): Extract<Api>, Body(body): Body) -> Response {
-    let Some(target) = crate::manipulation::normalize_target(&body) else {
-        return error_response(StatusCode::BAD_REQUEST, "a target to check: joints or poses, and groups");
-    };
-    let request = if target["source"] == "cartesian" {
-        json!({ "groups": target["groups"], "poses": target["poses"], "seed": target["joints"] })
-    } else {
-        json!({ "groups": target["groups"], "joints": target["joints"] })
-    };
-    match api.manipulation.hook("evaluate", &request, std::time::Duration::from_secs(5)).await {
-        Ok(result) => Json(result).into_response(),
-        Err(error) => error_response(StatusCode::SERVICE_UNAVAILABLE, error),
-    }
-}
-
-/// The hook's scene: obstacles with their shapes, grasp proposals, the last preview; each with a version, and left out
-/// when the query's version (?obstacles=&grasps=&preview=) is already current. Without the hook: hook false (the page
-/// draws the planner's obstacle poses, its get_obstacles RPC).
-async fn manipulation_scene(Extract(api): Extract<Api>, Query(query): Query<HashMap<String, String>>) -> Response {
-    let known: serde_json::Map<String, Value> = query.iter().filter_map(|(key, value)| Some((key.clone(), json!(value.parse::<i64>().ok()?)))).collect();
-    match api.manipulation.hook("scene", &Value::Object(known), std::time::Duration::from_secs(5)).await {
-        Ok(scene) => Json(json!({ "hook": true, "scene": scene })).into_response(),
-        Err(hook_error) => Json(json!({ "hook": false, "problem": hook_error.to_string(), "scene": { "versions": {} } })).into_response(),
-    }
-}
-
-/// Where the hook is: loaded (its info), and for each running `dimos run`, whether its venv has it installed.
-async fn manipulation_hook(Extract(api): Extract<Api>) -> Response {
-    let loaded = api.manipulation.hook("info", &Value::Null, std::time::Duration::from_secs(2)).await.ok();
-    let installed = crate::hook_install::run(&["--status"]).await;
-    Json(json!({ "loaded": loaded, "installed": installed.unwrap_or_else(|error| error.to_string()) })).into_response()
-}
-
-/// Install the hook into the venv of every running `dimos run` (or `venv`); it loads when the blueprint restarts.
-async fn manipulation_hook_install(Body(body): Body) -> Response {
-    let mut args = vec![];
-    if let Some(venv) = body["venv"].as_str() {
-        args.extend(["--venv", venv]);
-    }
-    if body["uninstall"] == true {
-        args.push("--uninstall");
-    }
-    match crate::hook_install::run(&args).await {
-        Ok(output) => Json(json!({ "ok": true, "output": output })).into_response(),
-        Err(error) => error_response(StatusCode::INTERNAL_SERVER_ERROR, error),
-    }
-}
-
 async fn manipulation_options(Extract(api): Extract<Api>, Body(body): Body) -> Response {
     let mut patch = serde_json::Map::new();
     for (key, valid) in [
@@ -457,7 +391,6 @@ async fn manipulation_options(Extract(api): Extract<Api>, Body(body): Body) -> R
         ("speed", body["speed"].as_f64().is_some_and(|speed| (0.05..=1.0).contains(&speed))),
         ("display", body["display"].as_str().is_some_and(|display| ["visual", "collision", "both"].contains(&display))),
         ("obstacles", body["obstacles"].is_boolean()),
-        ("grasps", body["grasps"].is_boolean()),
         ("grid", body["grid"].is_boolean()),
         ("interact", body["interact"].is_boolean()),
     ] {
@@ -514,10 +447,7 @@ impl Api {
             annotations,
             settings: Arc::new(Settings::load(None)),
             drive: Arc::default(),
-            manipulation: Arc::new(Manipulation::new(Arc::new(recorder::State::new(
-                std::env::temp_dir().join("lv_api_test"),
-                "tcp/127.0.0.1:9".into(),
-            )))),
+            manipulation: Arc::default(),
             desktop_url: Arc::new(String::new()),
             snapshots: Arc::new(std::env::temp_dir().join(format!("lv_snapshots_{}", std::process::id()))),
         }

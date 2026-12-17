@@ -1,8 +1,8 @@
 // viser's manipulation panel for the arm mode: the selected planning groups, the target (joints per group and a TCP
-// pose per pose-capable group, as viser's sliders and gizmos), its feasibility (checked by the planner through
-// dim-controller's hook, as viser does), Plan / Preview / Execute / Cancel / Clear, and the planner's live state. The
-// planner's RPCs are the page's own (core/planner.ts); the backend keeps the target and the plan, so the agent and
-// other open pages see the same ones (the `manipulation` event), and asks the hook.
+// pose per pose-capable group, as viser's sliders and gizmos; a dragged pose's reach checked by the page's own IK),
+// Plan / Preview / Execute / Cancel / Clear, and the planner's live state. The planner's RPCs are the page's own
+// (core/planner.ts); the backend keeps the target and the plan, so the agent and other open pages see the same ones
+// (the `manipulation` event).
 import { enumValue, plannerCall, plannerState, jointStateMsg, poseStampedMsg, trajectoryOf } from "./planner.ts"
 import { persistentStore, Store } from "./store.ts"
 
@@ -45,18 +45,6 @@ export interface PlanningGroup {
     has_gripper: boolean
 }
 
-/** dim-controller's hook in the blueprint's process (server/python/dim_controller_hook), when it is loaded */
-export interface HookInfo {
-    hook: number
-    pid: number
-    python: string
-    visualization: string | null
-    visualization_url: string | null
-    operator: boolean
-    /** per joint, as viser's sliders read it: limited | circle (-pi..pi) | line (unbounded: a number box) */
-    joint_topology: Record<string, string>
-}
-
 interface EnumValue {
     name: string | null
     value: number
@@ -75,16 +63,12 @@ export interface PlannerState {
     }>
 }
 
-/** viser's FeasibilityStatus; "unchecked" when there is no hook to ask */
-export type Feasibility = "unknown" | "checking" | "feasible" | "collision" | "ik_failed" | "invalid" | "unchecked"
-
 export interface ManipulationOptions {
     mode: PlanningMode
     /** the next plan's speed scale, 0.05-1 */
     speed: number
     display: "visual" | "collision" | "both"
     obstacles: boolean
-    grasps: boolean
     grid: boolean
     /** the 3D arm, ghost and gizmo are drawn */
     interact: boolean
@@ -107,13 +91,11 @@ export interface ManipulationState {
     error: string | null
     planner: PlannerState | null
     groups: PlanningGroup[]
-    hook: HookInfo | null
     /** viser's planning-group toggles */
     selected: string[]
     target: ManipulationTarget | null
-    /** bumps on every target edit: a plan or check made for an older one is stale (viser's sequence ids) */
+    /** bumps on every target edit: a plan made for an older one is stale (viser's sequence ids) */
     targetSequence: number
-    feasibility: { status: Feasibility; message: string; sequence: number }
     plan: ManipulationPlan | null
     /** the target sequence the plan was made for */
     planSequence: number | null
@@ -122,7 +104,7 @@ export interface ManipulationState {
     /** what the last action said: plan / execute / cancel / clear (viser's "Last result") */
     last: { action: string; ok: boolean; message: string } | null
     busy: string | null
-    /** without the hook: the gizmo pose's reach by the page's own IK */
+    /** the gizmo pose's reach by the page's own IK (no collision check) */
     reach: { reachable: boolean; positionError: number; angleError: number } | null
 }
 
@@ -130,28 +112,15 @@ export interface ManipulationState {
 const PREVIEW_POINTS = 120
 const POLL_MS = 700
 const WATCH_MS = 5000
-const CHECKING_STATUSES: Record<string, Feasibility> = {
-    FEASIBLE: "feasible",
-    COLLISION: "collision",
-    COLLISION_AT_START: "collision",
-    COLLISION_AT_GOAL: "collision",
-    NO_SOLUTION: "ik_failed",
-    SINGULARITY: "ik_failed",
-    JOINT_LIMITS: "ik_failed",
-    TIMEOUT: "ik_failed",
-}
-
 export class Manipulation {
     readonly state = new Store<ManipulationState>({
         available: null,
         error: null,
         planner: null,
         groups: [],
-        hook: null,
         selected: [],
         target: null,
         targetSequence: 0,
-        feasibility: { status: "unknown", message: "", sequence: 0 },
         plan: null,
         planSequence: null,
         preview: null,
@@ -159,7 +128,7 @@ export class Manipulation {
         busy: null,
         reach: null,
     })
-    readonly options = persistentStore<ManipulationOptions>("lv.manip", { mode: "joint", speed: 1, display: "visual", obstacles: true, grasps: true, grid: true, interact: true, gizmoScalesWithView: false, gizmoLinks: {} })
+    readonly options = persistentStore<ManipulationOptions>("lv.manip", { mode: "joint", speed: 1, display: "visual", obstacles: true, grid: true, interact: true, gizmoScalesWithView: false, gizmoLinks: {} })
     /** the poses saved for the loaded URDF (`robot`: its name; null until one loads) */
     readonly saved = new Store<{ robot: string | null; poses: SavedPose[]; error: string | null }>({ robot: null, poses: [], error: null })
     /** a gizmo's drag is moving the target and it isn't committed yet: polls keep it */
@@ -167,10 +136,6 @@ export class Manipulation {
     #polling: ReturnType<typeof setInterval> | null = null
     #inFlight = false
     #uncommitted = false
-    #checking = false
-    #checkAgain = false
-    /** the target sequence this page edited last: only its own edits take the check's other half (and send it on) */
-    #localSequence = -1
     /** bumps whenever this page sets the plan: a poll that started before then carries an older plan, not this one */
     #planEpoch = 0
     /** committed targets before the current one, newest last: undo steps back through them */
@@ -218,30 +183,24 @@ export class Manipulation {
         this.#inFlight = true
         const planEpoch = this.#planEpoch
         try {
-            // the planner's state and groups (its RPCs), and the target, plan and hook the backend keeps
+            // the planner's state and groups (its RPCs), and the target and plan the backend keeps
             const [state, listed, answer] = await Promise.all([plannerCall("get_state"), plannerCall("list_planning_groups"), this.#call("GET", "api/manipulation")])
             const groups = (listed as PlanningGroup[]) ?? []
-            const hadHook = this.state.get().hook !== null
             const known = new Set(groups.map((group) => group.id))
             const served = (answer.target as ManipulationTarget | null) ?? null
             // a target left from another blueprint's planner (its groups aren't this one's) is no target
             const target = this.#uncommitted ? this.state.get().target : served && served.groups.every((group) => known.has(group)) ? served : null
-            const changed = JSON.stringify(target) !== JSON.stringify(this.state.get().target)
             this.state.update({
                 available: true,
                 error: null,
                 planner: plannerState(state as Record<string, unknown>) as unknown as PlannerState,
                 groups,
-                hook: (answer.hook as HookInfo | null) ?? null,
                 target,
                 ...(planEpoch === this.#planEpoch ? { plan: this.#samePlan(wholePlan(answer.plan as ManipulationPlan | null)) } : {}),
                 ...(this.state.get().selected.length && this.state.get().selected.every((group) => known.has(group)) ? {} : { selected: defaultSelection(groups) }),
             })
             if (target && target.groups.length && !this.#uncommitted) {
                 this.state.update({ selected: target.groups })
-            }
-            if (changed || (!hadHook && this.state.get().hook)) {
-                this.#edited(false)
             }
         } catch (error) {
             this.state.update({ available: false, error: String(error) })
@@ -289,10 +248,8 @@ export class Manipulation {
 
     /** The ghost follows at once; the backend (and other pages) get it when the drag or slide ends (`commit`). */
     setTarget(target: ManipulationTarget | null, commit = true) {
-        this.state.update({ target, preview: null, ...(target?.source === "cartesian" ? {} : { reach: null }) })
+        this.state.update({ target, preview: null, targetSequence: this.state.get().targetSequence + 1, ...(target?.source === "cartesian" ? {} : { reach: null }) })
         this.#uncommitted = !commit
-        this.#edited(true)
-        this.#localSequence = this.state.get().targetSequence
         if (commit) {
             this.#remember(target)
             this.#commit(target)
@@ -327,70 +284,6 @@ export class Manipulation {
         this.state.update({ reach })
     }
 
-    /** A new target (or a new hook): a new sequence, the plan goes stale, and the planner checks it (viser's worker). */
-    #edited(bump: boolean) {
-        const { targetSequence, hook, target } = this.state.get()
-        const sequence = bump ? targetSequence + 1 : targetSequence
-        this.state.update({
-            targetSequence: sequence,
-            feasibility: { status: !target ? "unknown" : hook ? "checking" : "unchecked", message: "", sequence },
-        })
-        if (target && hook) {
-            this.#check()
-        }
-    }
-
-    /** One check in flight, the newest target next (viser's TargetEvaluationWorker); stale answers are dropped. */
-    async #check() {
-        if (this.#checking) {
-            this.#checkAgain = true
-            return
-        }
-        this.#checking = true
-        try {
-            do {
-                this.#checkAgain = false
-                const { target, targetSequence } = this.state.get()
-                if (!target) {
-                    break
-                }
-                let result: Record<string, unknown>
-                try {
-                    result = await this.#call("POST", "api/manipulation/evaluate", target)
-                } catch (error) {
-                    result = { success: false, status: "INVALID", message: String(error) }
-                }
-                if (this.state.get().targetSequence !== targetSequence) {
-                    continue
-                }
-                this.#applyCheck(target, result)
-            } while (this.#checkAgain)
-        } finally {
-            this.#checking = false
-        }
-    }
-
-    #applyCheck(target: ManipulationTarget, result: Record<string, unknown>) {
-        const feasible = result.success === true && result.collision_free === true
-        const status: Feasibility = feasible ? "feasible" : CHECKING_STATUSES[String(result.status)] ?? "invalid"
-        const sequence = this.state.get().targetSequence
-        const update: Partial<ManipulationState> = { feasibility: { status, message: String(result.message ?? ""), sequence } }
-        // this page's edit: the other half of the target follows, as viser's sliders follow a gizmo's IK and a gizmo
-        // follows the sliders (another page's edit arrives whole)
-        if (sequence === this.#localSequence) {
-            if (target.source === "cartesian" && result.joints) {
-                update.target = { ...target, joints: { ...target.joints, ...(result.joints as Record<string, number>) } }
-            } else if (target.source === "joints" && result.poses) {
-                const poses = Object.fromEntries(Object.entries(result.poses as Record<string, Pose>).filter(([group]) => this.groupById(group)?.tip_frame))
-                update.target = { ...target, poses: { ...target.poses, ...poses } }
-            }
-        }
-        this.state.update(update)
-        if (update.target && !this.#uncommitted) {
-            this.#commit(update.target)
-        }
-    }
-
     /** viser's Preset menu: Current, Init or Home joints for the selected groups, from the planner's state. */
     preset(name: "current" | "init" | "home") {
         const { selected, planner } = this.state.get()
@@ -423,10 +316,10 @@ export class Manipulation {
         }
     }
 
-    /** viser's can_plan: a target the planner found feasible (when there's a hook to ask), and the planner idle. */
+    /** viser's can_plan: a target, and the planner idle. */
     canPlan(): boolean {
-        const { target, feasibility, hook, busy } = this.state.get()
-        return !!target && busy === null && this.#plannerIdle() && (hook ? feasibility.status === "feasible" : true)
+        const { target, busy } = this.state.get()
+        return !!target && busy === null && this.#plannerIdle()
     }
 
     /** viser's plan freshness: made for this exact target, groups and planning mode. */
@@ -436,8 +329,7 @@ export class Manipulation {
     }
 
     canExecute(): boolean {
-        const { busy, feasibility, hook } = this.state.get()
-        return this.planIsFresh() && busy === null && this.#plannerIdle() && (hook ? feasibility.status === "feasible" : true)
+        return this.planIsFresh() && this.state.get().busy === null && this.#plannerIdle()
     }
 
     canCancel(): boolean {
@@ -468,8 +360,7 @@ export class Manipulation {
     }
 
     /** viser's planning: mode joint plans to the selected groups' joints (plan_to_joints; with only poses,
-     * plan_to_poses solves them); mode cartesian plans a straight TCP path to the poses (the hook's, else plan_to_poses,
-     * which isn't straight). The plan (or none, when it failed, as the module drops it) goes to the backend for the
+     * plan_to_poses solves them); mode cartesian plans to the poses with plan_to_poses (not a straight TCP path). The plan (or none, when it failed, as the module drops it) goes to the backend for the
      * other pages and Execute. */
     async #planTo(target: ManipulationTarget | null): Promise<Record<string, unknown>> {
         if (!target) {
@@ -478,7 +369,6 @@ export class Manipulation {
         const { mode, speed } = this.options.get()
         const speedScale = Math.min(1, Math.max(0.05, speed))
         const poses = Object.keys(target.poses).length ? target.poses : null
-        const toPoses = () => plannerCall("plan_to_poses", [Object.fromEntries(Object.entries(target.poses).map(([group, pose]) => [group, poseStampedMsg(pose)]))], { speed_scale: speedScale })
         let result: Record<string, unknown>
         if (mode === "joint" && Object.keys(target.joints).length) {
             const goals = Object.fromEntries(target.groups.map((group) => {
@@ -492,11 +382,8 @@ export class Manipulation {
                 return [group, jointStateMsg(names, positions)]
             }))
             result = await plannerCall("plan_to_joints", [goals], { speed_scale: speedScale }) as Record<string, unknown>
-        } else if (mode === "cartesian" && poses) {
-            const auxiliary = target.groups.filter((group) => !(group in poses))
-            result = await this.#call("POST", "api/manipulation/cartesian", { poses, auxiliary, speed: speedScale }).catch(toPoses) as Record<string, unknown>
         } else if (poses) {
-            result = await toPoses() as Record<string, unknown>
+            result = await plannerCall("plan_to_poses", [Object.fromEntries(Object.entries(poses).map(([group, pose]) => [group, poseStampedMsg(pose)]))], { speed_scale: speedScale }) as Record<string, unknown>
         } else {
             throw new Error(`${mode} mode needs ${mode === "cartesian" ? "a pose (drag the gizmo)" : "joints"}`)
         }
@@ -641,8 +528,7 @@ export class Manipulation {
         if ("target" in event && event.from !== "page" && !ownPlan && canonical(event.target) !== canonical(this.state.get().target)) {
             const target = event.target as ManipulationTarget | null
             this.#committedTarget = target
-            this.state.update({ target, reach: null, ...(target?.groups.length ? { selected: target.groups } : {}) })
-            this.#edited(true)
+            this.state.update({ target, reach: null, targetSequence: this.state.get().targetSequence + 1, ...(target?.groups.length ? { selected: target.groups } : {}) })
         }
         if ("plan" in event) {
             const plan = wholePlan(event.plan as ManipulationPlan | null)
@@ -725,8 +611,8 @@ export function defaultSelection(groups: PlanningGroup[]): string[] {
 }
 
 /** viser's slider for a joint: limited (its limits), circle (-pi..pi, wrapped) or line (unbounded: a number box). */
-export function jointControl(topology: string | undefined, limit: [number, number] | undefined, urdfType: string | undefined): { kind: "slider" | "number"; min: number; max: number; wrap: boolean } {
-    const kind = topology ?? (urdfType === "continuous" ? "circle" : !limit ? "line" : "limited")
+export function jointControl(limit: [number, number] | undefined, urdfType: string | undefined): { kind: "slider" | "number"; min: number; max: number; wrap: boolean } {
+    const kind = urdfType === "continuous" ? "circle" : !limit ? "line" : "limited"
     if (kind === "line") {
         return { kind: "number", min: -Infinity, max: Infinity, wrap: false }
     }

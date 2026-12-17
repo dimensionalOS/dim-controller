@@ -1,24 +1,12 @@
 //! viser's manipulation workflow for the arm mode's 3D view, the backend's part: the target and the plan every open page
-//! shows (the pages call the planner, dimos's ManipulationModule, themselves: frontend/src/core/planner.ts), and
-//! dim-controller's hook in the blueprint's process, for what the planner's RPCs don't give. A new target, plan or
-//! preview reaches every open page as an event.
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+//! shows (the pages call the planner, dimos's ManipulationModule, themselves: frontend/src/core/planner.ts). A new
+//! target, plan or preview reaches every open page as an event.
+use std::sync::Mutex;
 
-use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
 
-use zenoh::query::QueryTarget;
-
-use crate::recorder;
-
-/// dim-controller's hook in the blueprint's own process (server/python/dim_controller_hook): what the RPCs don't give
-/// (the robot model, obstacle shapes, grasp proposals, viser's target check and Cartesian plan), when it is installed.
-pub const HOOK: &str = "dim_controller/hook";
-const HOOK_TIMEOUT: Duration = Duration::from_secs(2);
-
+#[derive(Default)]
 pub struct Manipulation {
-    recorder: Arc<recorder::State>,
     /// the last plan a page made: its id (what Execute runs) and the trajectory the pages preview
     plan: Mutex<Option<Value>>,
     /// the target the pages show as the ghost arm: {group, mode, joints?, pose?}
@@ -26,34 +14,9 @@ pub struct Manipulation {
 }
 
 impl Manipulation {
-    pub fn new(recorder: Arc<recorder::State>) -> Self {
-        Manipulation { recorder, plan: Mutex::new(None), target: Mutex::new(None) }
-    }
-
-    /// Ask the hook `name` (JSON in, JSON out). Err when no hook answers (not installed, or dimos changed under it).
-    pub async fn hook(&self, name: &str, request: &Value, timeout: Duration) -> Result<Value> {
-        let session = self.recorder.session().await?;
-        let mut query = session.get(format!("{HOOK}/{name}")).timeout(timeout);
-        if !request.is_null() {
-            query = query.payload(serde_json::to_vec(request)?);
-        }
-        let replies = query.target(QueryTarget::All).await.map_err(|error| anyhow!("zenoh: {error}"))?;
-        let answer: Value = match first_answer(&replies).await {
-            Some(Ok(bytes)) => serde_json::from_slice(&bytes)?,
-            Some(Err(bytes)) => bail!("hook {name}: {}", String::from_utf8_lossy(&bytes)),
-            None => bail!("no dim-controller hook in the blueprint's process (install it: api/manipulation/hook/install, then restart the blueprint)"),
-        };
-        if answer["ok"] == true {
-            Ok(answer["result"].clone())
-        } else {
-            bail!("hook {name}: {}", answer["error"].as_str().unwrap_or("failed"))
-        }
-    }
-
-    /// The target and plan the pages share, and the hook's info (null without one).
-    pub async fn status(&self) -> Value {
-        let hook = self.hook("info", &Value::Null, HOOK_TIMEOUT).await;
-        json!({ "hook": hook.ok(), "target": self.target(), "plan": self.plan() })
+    /// The target and plan the pages share.
+    pub fn status(&self) -> Value {
+        json!({ "target": self.target(), "plan": self.plan() })
     }
 
     pub fn set_target(&self, target: Option<Value>) {
@@ -71,20 +34,6 @@ impl Manipulation {
     pub fn plan(&self) -> Option<Value> {
         self.plan.lock().unwrap().clone()
     }
-}
-
-/// The first reply with data among every queryable's (Ok: a sample's payload, Err: an error's), None when all were
-/// empty. Queries go to every matching queryable (QueryTarget::All): a zenoh peer that routes (another Desktop app's)
-/// can keep advertising a restarted blueprint's queryables and answer a query routed to it alone with nothing.
-async fn first_answer(replies: &zenoh::handlers::FifoChannelHandler<zenoh::query::Reply>) -> Option<std::result::Result<Vec<u8>, Vec<u8>>> {
-    let mut error = None;
-    while let Ok(reply) = replies.recv_async().await {
-        match reply.result() {
-            Ok(sample) => return Some(Ok(sample.payload().to_bytes().to_vec())),
-            Err(failure) => error = Some(Err(failure.payload().to_bytes().to_vec())),
-        }
-    }
-    error
 }
 
 /// A target as the server keeps it, viser's panel state: `{groups: [id], joints?: {name: rad}, poses?: {group:

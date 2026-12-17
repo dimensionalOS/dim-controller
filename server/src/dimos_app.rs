@@ -71,7 +71,7 @@ pub fn field(pick: impl Fn(&DimosApp) -> Option<&String>) -> Option<String> {
 }
 
 /// The app's own writable folder, where everything it saves goes: DIMOS_APP's `dataDir`, the one Desktop makes for it.
-/// Outside Desktop (no DIMOS_APP) it keeps its own, next to the hook's cache (hook_install.rs); rebuilding Desktop's
+/// Outside Desktop (no DIMOS_APP) it keeps its own (XDG_DATA_HOME/dim-controller); rebuilding Desktop's
 /// own layout by hand would be reading exactly what DIMOS_APP is there to say.
 pub fn data_dir() -> PathBuf {
     if let Some(dir) = field(|app| app.data_dir.as_ref()) {

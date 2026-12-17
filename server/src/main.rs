@@ -16,7 +16,6 @@ mod gps;
 mod image;
 mod layout;
 mod logs;
-mod hook_install;
 mod host;
 mod manipulation;
 mod msgs;
@@ -172,7 +171,7 @@ async fn main() -> Result<()> {
         annotations: annotations.clone(),
         settings,
         drive: Arc::default(),
-        manipulation: Arc::new(manipulation::Manipulation::new(state.clone())),
+        manipulation: Arc::default(),
         desktop_url: Arc::new(dimos_app::field(|app| app.desktop_url.as_ref()).unwrap_or_default()),
         snapshots: Arc::new(dimos_app::data_dir().join("snapshots")),
     };

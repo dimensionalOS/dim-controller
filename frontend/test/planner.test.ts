@@ -18,7 +18,7 @@ Deno.test("get_state: enums by name (CBOR sends their values), the end effector'
     assertEquals(state.operation_status, { name: "HAS_PLAN", value: 3 })
     assertEquals(state.execution_status, { name: "COMPLETED", value: 5 })
     assertEquals(state.groups.manipulator.end_effector_pose, { frame_id: "world", position: { x: 0.4, y: 0, z: 0.3 }, orientation: { x: 1, y: 0, z: 0, w: 0 } })
-    // a hook's reply already names it
+    // a value already named stays as it is
     assertEquals(enumValue("PlanStatus", { name: "SUCCEEDED", value: 1 }), { name: "SUCCEEDED", value: 1 })
     assertEquals(enumValue("PlanStatus", 99).name, null)
     assertEquals(flatPose(null), null)
@@ -70,7 +70,7 @@ Deno.test("a plan's JointTrajectory from its bytes, thinned for the pages with i
     assertEquals(plan.times.length, plan.positions.length)
     assertEquals(plan.positions.length <= 121 && plan.positions.length > 50, true)
     assertEquals(plan.positions.at(-1), [0.6, -0.6])
-    // a hook's plan carries it as JSON already
-    const hooked = summarize({ plan_id: "c1", trajectory: { duration: 1, joint_names: ["j"], points: [{ time_from_start: 1, positions: [0.2] }] } }, ["manipulator"], "cartesian", target)
-    assertEquals(hooked.positions, [[0.2]])
+    // a trajectory already decoded is taken as it is
+    const decoded = summarize({ plan_id: "c1", trajectory: { duration: 1, joint_names: ["j"], points: [{ time_from_start: 1, positions: [0.2] }] } }, ["manipulator"], "cartesian", target)
+    assertEquals(decoded.positions, [[0.2]])
 })

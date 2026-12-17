@@ -22,7 +22,7 @@ const ENUMS = {
 }
 export type EnumClass = keyof typeof ENUMS
 
-/** An enum as `{name, value}` (a hook's reply already has the name). */
+/** An enum as `{name, value}` (a value already named is kept). */
 export function enumValue(kind: EnumClass, value: unknown): { name: string | null; value: number } {
     if (value && typeof value === "object" && "name" in value) {
         return value as { name: string | null; value: number }
@@ -113,7 +113,7 @@ export function readJointTrajectory(bytes: Uint8Array): Trajectory {
     return { duration, joint_names, points }
 }
 
-/** A plan's trajectory: a hook's plan carries it as JSON already, the planner's as the message's bytes. */
+/** A plan's trajectory: the planner's carries it as the message's bytes; one already decoded is taken as it is. */
 export function trajectoryOf(trajectory: unknown): Trajectory | null {
     if (!trajectory || typeof trajectory !== "object") {
         return null

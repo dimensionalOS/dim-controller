@@ -127,12 +127,9 @@ Deno.test("a plan sampled for the preview: between points, clamped at both ends"
 })
 
 Deno.test("joint controls follow viser: limits as a slider, a continuous joint wraps -pi..pi, an unbounded one is a number", () => {
-    assertEquals(jointControl("interval", [-2, 2], "revolute"), { kind: "slider", min: -2, max: 2, wrap: false })
-    assertEquals(jointControl("circle", undefined, "continuous"), { kind: "slider", min: -Math.PI, max: Math.PI, wrap: true })
-    assertEquals(jointControl("line", undefined, "prismatic").kind, "number")
-    // without the hook's topology, the URDF says it
-    assertEquals(jointControl(undefined, undefined, "continuous").wrap, true)
-    assertEquals(jointControl(undefined, undefined, "prismatic").kind, "number")
+    assertEquals(jointControl([-2, 2], "revolute"), { kind: "slider", min: -2, max: 2, wrap: false })
+    assertEquals(jointControl(undefined, "continuous"), { kind: "slider", min: -Math.PI, max: Math.PI, wrap: true })
+    assertEquals(jointControl(undefined, "prismatic").kind, "number")
     assertAlmostEquals(wrapAngle(3 * Math.PI / 2), -Math.PI / 2, 1e-9)
 })
 
@@ -143,22 +140,11 @@ Deno.test("viser's first group selection: the first group with a tip", () => {
     assertEquals(defaultSelection([]), [])
 })
 
-Deno.test("obstacles are drawn as their shapes, in their pose; an unreadable one as a stand-in", () => {
+Deno.test("an obstacle is drawn as axes at its pose", () => {
     const pose = { position: [0.5, 0, 0.1] as [number, number, number], orientation: [0, 0, 0, 1] as [number, number, number, number] }
-    const box = obstacleObject({ name: "b", type: "box", pose, dimensions: [0.4, 0.6, 0.05], color: null }) as THREE.Mesh
-    const size = new THREE.Box3().setFromObject(box).getSize(new THREE.Vector3())
-    assertAlmostEquals(size.x, 0.4, 1e-6)
-    assertAlmostEquals(size.y, 0.6, 1e-6)
-    assertAlmostEquals(box.position.x, 0.5, 1e-9)
-    // a dimos cylinder runs along z
-    const cylinder = obstacleObject({ name: "c", type: "cylinder", pose, dimensions: [0.05, 0.3] })
-    assertAlmostEquals(new THREE.Box3().setFromObject(cylinder).getSize(new THREE.Vector3()).z, 0.3, 1e-6)
-    const mesh = obstacleObject({ name: "m", type: "mesh", pose, vertices: [0, 0, 0, 1, 0, 0, 0, 1, 0], faces: [0, 1, 2] }) as THREE.Mesh
-    assertEquals(mesh.geometry.index?.count, 3)
-    const octree = obstacleObject({ name: "o", type: "octree", pose, points: [0, 0, 0, 0.05, 0, 0], resolution: 0.05 }) as THREE.Points
-    assertEquals(octree.geometry.getAttribute("position").count, 2)
-    assertEquals(obstacleObject({ name: "e", type: "mesh", pose, error: "no file" }).userData.obstacle, "mesh")
-    assert((obstacleObject({ name: "p", type: "marker", pose }) as THREE.AxesHelper).isLineSegments)
+    const axes = obstacleObject({ name: "p", pose }) as THREE.AxesHelper
+    assert(axes.isLineSegments)
+    assertAlmostEquals(axes.position.x, 0.5, 1e-9)
 })
 
 Deno.test("a plan lasts until its last point, so a preview reaches the target even when the planner's duration falls short", () => {

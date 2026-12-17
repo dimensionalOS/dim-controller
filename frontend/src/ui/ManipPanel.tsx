@@ -1,8 +1,7 @@
 // The arm's planner panel. At the top: Preview / Execute (each planning first when needed) / Cancel / Clear plan, the planning-group
-// toggles and the scene (grid, robot display, gizmo size, obstacles, grasps). Then
-// viser's Manipulation Panel in its order: status, target (preset, feasibility, the gizmo: arrows move, arcs rotate), planning (next plan speed, planning mode), and joint control. Every action is an
-// api/manipulation endpoint (core/manipulation.ts); the planner is dimos's ManipulationModule, and what the RPCs
-// don't give (the model, feasibility, obstacle shapes, grasps) comes from dim-controller's hook in its process.
+// toggles and the scene (grid, robot display, gizmo size, obstacles). Then
+// viser's Manipulation Panel in its order: status, target (preset, reach, the gizmo: arrows move, arcs rotate), planning (next plan speed, planning mode), and joint control. Every action is an
+// api/manipulation endpoint (core/manipulation.ts); the planner is dimos's ManipulationModule, through its RPCs.
 import { useEffect, useState } from "react"
 import type { ViewerApp } from "../core/app.ts"
 import { isTypingTarget } from "./keymap.ts"
@@ -19,19 +18,17 @@ function statusTone(name: string | null | undefined): Tone {
     switch (name) {
         case "EXECUTING":
         case "PLANNING":
-        case "CHECKING":
             return "info"
         case "COMPLETED":
         case "IDLE":
-        case "FEASIBLE":
+        case "REACHABLE":
         case "FRESH":
             return "ok"
         case "STALE":
-        case "UNCHECKED":
+        case "UNREACHABLE":
             return "warn"
         case "FAULT":
         case "ABORTED":
-        case "INFEASIBLE":
         case "FAILED":
             return "danger"
         default:
@@ -45,7 +42,7 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
     const state = useStore(manipulation.state)
     const options = useStore(manipulation.options)
     const view = useStore(app.manipView.status)
-    const { target, selected, hook, planner } = state
+    const { target, selected, planner } = state
     const current = manipulation.currentJoints()
     const busy = state.busy !== null
 
@@ -71,7 +68,7 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
         )
     }
 
-    const targetStatus = !target ? "EMPTY" : state.feasibility.status === "checking" ? "CHECKING" : state.feasibility.status === "feasible" ? "FEASIBLE" : state.feasibility.status === "unchecked" ? "UNCHECKED" : "INFEASIBLE"
+    const targetStatus = !target ? "EMPTY" : !state.reach ? "SET" : state.reach.reachable ? "REACHABLE" : "UNREACHABLE"
     const planStatus = state.busy === "plan" ? "PLANNING" : state.plan ? (manipulation.planIsFresh() ? "FRESH" : "STALE") : state.last?.action === "plan" && !state.last.ok ? "FAILED" : "NONE"
     const stale = selected.some((group) => !planner?.groups[group]?.joints)
     const moduleState = planner?.error ?? planner?.operation_status.name ?? "…"
@@ -117,9 +114,7 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
             <Field inline label="Arm in 3D"><Toggle value={options.interact} onChange={(interact: boolean) => manipulation.options.update({ interact })} /></Field>
             <Field inline label="Gizmo scales with view" title="on: the gizmo keeps one size on screen as you zoom; off: a fixed size beside the arm"><Toggle value={options.gizmoScalesWithView} onChange={(gizmoScalesWithView: boolean) => manipulation.options.update({ gizmoScalesWithView })} /></Field>
             <Field inline label="Obstacles"><Toggle value={options.obstacles} onChange={(obstacles: boolean) => manipulation.options.update({ obstacles })} /></Field>
-            <Field inline label="Grasp proposals"><Toggle value={options.grasps} onChange={(grasps: boolean) => manipulation.options.update({ grasps })} /></Field>
-            <p className="hint" data-testid="manip-scene">{view.obstacleCount} obstacles · {view.graspCount} grasp proposals</p>
-            {view.obstacleProblems.map((problem) => <p className="warn-text" key={problem}>⚠ Obstacle drawn as a stand-in: {problem}</p>)}
+            <p className="hint" data-testid="manip-scene">{view.obstacleCount} obstacles</p>
 
             <Heading level={3}>Status</Heading>
             <div className="manip-status" data-testid="manip-status">
@@ -130,11 +125,6 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
             {selected.length > 0 && <p className="hint">State stale: <code>{String(stale)}</code> · execution <b>{planner?.execution_status.name ?? "—"}</b></p>}
             {Object.keys(current).length > 0 && <p className="hint" data-testid="manip-current">Current joints: <code>[{Object.values(current).map((value) => value.toFixed(3)).join(", ")}]</code></p>}
             {state.last && <p className={state.last.ok ? "hint" : "warn-text"} data-testid="manip-last">Last result: {state.last.action}{state.last.ok ? "" : " failed"}{state.last.message ? `: ${state.last.message}` : ""}</p>}
-            <p className="hint" data-testid="manip-hook">
-                {hook
-                    ? <>Planner's process (pid {hook.pid}): model, feasibility, obstacles and grasps from dim-controller's hook{hook.visualization ? `, beside ${hook.visualization}` : ""}.</>
-                    : <>No dim-controller hook in the planner's process: {view.model ? "no live collision check, obstacle shapes or grasps" : "no 3D arm, live collision check, obstacle shapes or grasps"}. <HookInstall app={app} /></>}
-            </p>
             {view.model ? <p className="hint" data-testid="manip-model">3D arm: {view.model}</p> : view.problem && <p className="hint">3D arm: {view.problem}</p>}
 
             </>}
@@ -178,11 +168,9 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
                     onChange={(preset: string) => manipulation.preset(preset as "current" | "init" | "home")}
                 />
             </Field>
-            <p className="hint" data-testid="manip-feasibility">
-                Feasibility: <code>{hook ? state.feasibility.status : "unchecked (no hook)"}</code>
-                {state.feasibility.message && state.feasibility.status !== "feasible" ? ` · ${state.feasibility.message}` : ""}
-                {!hook && state.reach && <> · <Badge tone={state.reach.reachable ? "ok" : "warn"} data-testid="manip-reach">{state.reach.reachable ? "reachable" : `unreachable (${(state.reach.positionError * 100).toFixed(1)} cm off)`}</Badge></>}
-            </p>
+            {state.reach && <p className="hint">
+                Reach (the page's IK, no collision check): <Badge tone={state.reach.reachable ? "ok" : "warn"} data-testid="manip-reach">{state.reach.reachable ? "reachable" : `unreachable (${(state.reach.positionError * 100).toFixed(1)} cm off)`}</Badge>
+            </p>}
             <div className="button-row" data-testid="manip-gizmo">
                 <span className="hint">Gizmo: drag an arrow to move, a ring to rotate</span>
                 <Button size="sm" variant="ghost" disabled={!target} onClick={() => manipulation.setTarget(null)}>Clear target</Button>
@@ -208,7 +196,7 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
                 <div className="manip-joints" data-testid="manip-joints">
                     {selected.flatMap((groupId) => manipulation.groupById(groupId)?.joint_names.map((name) => {
                         const joint = urdfJoint(name)
-                        const control = jointControl(hook?.joint_topology[name], joint?.limit, joint?.type)
+                        const control = jointControl(joint?.limit, joint?.type)
                         const value = control.wrap ? wrapAngle(shown(name)) : shown(name)
                         return (
                             <div className="joint-row" key={`${groupId}/${name}`} data-joint={name}>
@@ -235,16 +223,6 @@ export function ManipPanel({ app, part = "all", actions = true }: { app: ViewerA
 
         </div>
     )
-}
-
-/** Puts the hook into the venv of every running `dimos run`; it loads when the blueprint restarts. */
-function HookInstall({ app }: { app: ViewerApp }) {
-    const install = async () => {
-        const response = await fetch(new URL("api/manipulation/hook/install", location.href).href, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
-        const answer = await response.json().catch(() => ({}))
-        app.manipulation.state.update({ last: { action: "install hook", ok: response.ok, message: String(answer.output ?? answer.error ?? "") } })
-    }
-    return <Button size="sm" onClick={install} data-testid="manip-hook-install" title="Install it into the running blueprint's venv; restart the blueprint to load it">Install hook</Button>
 }
 
 /** Preview / Execute (each planning first when needed) / Cancel / Clear plan: the panel's top row, and the focused 3D

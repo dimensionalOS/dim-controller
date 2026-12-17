@@ -1084,10 +1084,8 @@ The controller calls `viewer.setTheme()` (App.tsx:61) on every `dimos-react-them
 | core/robotDescription.ts:197 | `#ff8a3d` (opacity ≤ 0.45) | collision meshes | c | viser's collision color |
 | core/robotDescription.ts:198,210 | URDF `item.color` / USD look color, else `#d9dde3` | visual meshes | c | URDF-supplied (default neutral grey) |
 | core/robotDescription.ts:374 | `#9aa0a6` | flat grey when textures are off | c | fixed neutral |
-| core/armManipView.ts:20-25 | `#ff7a00` 0.7, `#ff1e1e` 0.75, `#50b4ff` 0.55, `#d228dc` 0.35, `#37bed2` 0.55, `#ff2d19` | IK target feasible / infeasible, preview ghost, collision, obstacle fallback, obstacle proxy | c | viser's manip colors (meaningful states) |
-| core/armManipView.ts:26-27 | `THREE.Color(60,220,60)` → `THREE.Color(255,160,60)` | grasp candidates best → worst | c | data ramp |
-| core/armManipView.ts:32,433 | `#ffd166` | planned path line | b | --warn (same yellow as labels.ts) |
-| core/armManipView.ts:637-639,662 | `obstacle.color` (RGBA from the message) | obstacles | c | message-supplied |
+| core/armManipView.ts:20-23 | `#ff7a00` 0.7, `#ff1e1e` 0.75, `#50b4ff` 0.55, `#d228dc` 0.35 | IK target reachable / unreachable, preview ghost, collision | c | viser's manip colors (meaningful states) |
+| core/armManipView.ts:24,383 | `#ffd166` | planned path line | b | --warn (same yellow as labels.ts) |
 
 ### layers/*.tsx (ROS data layers)
 
