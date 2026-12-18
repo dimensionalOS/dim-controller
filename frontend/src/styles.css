@@ -989,6 +989,8 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 /* a phone's main view has no header (ui/Panel.tsx): its tools row sits at its top */
 .lv-panel.headless > .panel-tools { top: 0; }
 .headless > .panel-tools > .panel-info { flex: 1 1 auto; }
+/* its settings cog (ui/Panel.tsx: a phone's main view has no header) at the row's right end */
+.headless > .panel-tools > .panel-cog { order: 3; flex: none; }
 /* the view switch (ui/PhoneCorners.tsx): what the main view shows */
 .view-switch.dr-btn--icon { width: auto; gap: 2px; padding: 0 6px 0 9px; }
 .view-switch-label { margin-left: 4px; font-size: 13px; font-weight: 600; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

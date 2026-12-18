@@ -105,6 +105,13 @@ export function Panel({ id, title, icon, info, tools, children, className = "", 
     const states = panelActions(api.arrangement, id, { mobile: api.mobile })
     const fromControl = (target: EventTarget) => !!(target as HTMLElement).closest("button, select, input, label, textarea, [role=tab]")
     const classes = ["lv-panel", `zone-${slot.zone}`, slot.collapsed ? "collapsed" : "", slot.hidden ? "hidden" : "", slot.mini ? "mini" : "", touched ? "touched" : "", headless ? "headless" : "", className]
+    // the settings cog: in the header, or on a phone's headerless main view at the end of its tools row, so its settings open there too (Jeff 12-18: no way to reach the 3D view's settings on a phone)
+    const cogButton = (
+        <Button ref={cog} className="dr-btn--icon icon-button panel-cog" data-for={id} pressed={settingsOpen} title={`${title} settings`} aria-label={`${title} settings`} data-testid="panel-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
+            <Icon name="settings" size={14} />
+        </Button>
+    )
+    const toolsCog = headless && onStage && !!settings
     return (
         <section
             ref={element}
@@ -134,11 +141,7 @@ export function Panel({ id, title, icon, info, tools, children, className = "", 
                 title={api.mobile ? undefined : "Drag to move: into a rail, onto the main view's middle, or anywhere to float"}
             >
                 <span className="panel-title"><span>{title}</span></span>
-                {settings && (
-                    <Button ref={cog} className="dr-btn--icon icon-button panel-cog" data-for={id} pressed={settingsOpen} title={`${title} settings`} aria-label={`${title} settings`} data-testid="panel-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
-                        <Icon name="settings" size={14} />
-                    </Button>
-                )}
+                {settings && cogButton}
                 {info !== undefined && <span className="panel-info">{info}</span>}
                 <span className="panel-actions" role="toolbar" aria-label={`${title} panel`}>
                     {states.map((state) => (
@@ -161,13 +164,13 @@ export function Panel({ id, title, icon, info, tools, children, className = "", 
                 </span>
             </header>}
             {settings && settingsOpen && createPortal(
-                <Card padded className="panel-settings-pop" data-for={id} role="dialog" aria-label={`${title} settings`} style={popoverPosition(cog.current, 340)}>
+                <Card padded className="panel-settings-pop" data-for={id} role="dialog" aria-label={`${title} settings`} style={popoverPosition(cog.current, Math.min(340, (globalThis.innerWidth || 1280) - 16))}>
                     {settings()}
                 </Card>,
                 document.body,
             )}
-            {(tools || headless && info) && !slot.collapsed && (
-                <div className="panel-tools panel-chrome">{tools}{headless && info !== undefined && <span className="panel-info">{info}</span>}</div>
+            {(tools || headless && info || toolsCog) && !slot.collapsed && (
+                <div className="panel-tools panel-chrome">{tools}{headless && info !== undefined && <span className="panel-info">{info}</span>}{toolsCog && cogButton}</div>
             )}
             <div className={`panel-content ${bodyClassName}`} onClick={onBodyClick}>{children}</div>
             {floating && !slot.collapsed && RESIZE_CORNERS.map((corner) => (
