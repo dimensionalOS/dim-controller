@@ -105,7 +105,7 @@ export function Panel({ id, title, icon, info, tools, children, className = "", 
     const states = panelActions(api.arrangement, id, { mobile: api.mobile })
     const fromControl = (target: EventTarget) => !!(target as HTMLElement).closest("button, select, input, label, textarea, [role=tab]")
     const classes = ["lv-panel", `zone-${slot.zone}`, slot.collapsed ? "collapsed" : "", slot.hidden ? "hidden" : "", slot.mini ? "mini" : "", touched ? "touched" : "", headless ? "headless" : "", className]
-    // the settings cog: in the header, or on a phone's headerless main view at the end of its tools row, so its settings open there too (Jeff 12-18: no way to reach the 3D view's settings on a phone)
+    // the settings cog: in the header, or on a phone's headerless main view first in its tools row, so its settings open there too (Jeff 12-18: no way to reach the 3D view's settings on a phone)
     const cogButton = (
         <Button ref={cog} className="dr-btn--icon icon-button panel-cog" data-for={id} pressed={settingsOpen} title={`${title} settings`} aria-label={`${title} settings`} data-testid="panel-settings" onClick={() => setSettingsOpen(!settingsOpen)}>
             <Icon name="settings" size={14} />
