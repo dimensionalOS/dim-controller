@@ -355,7 +355,33 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 .snapshot-caption { flex: 1; min-width: 0; font-size: 11px; color: var(--dimos-desktop--primary--fg--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snapshot-actions { display: inline-flex; align-items: center; gap: 4px; }
 .snapshot-actions a.dr-btn { text-decoration: none; }
-.snapshot-full { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; object-fit: contain; }
+.snapshot-viewer { container-type: inline-size; }
+.snapshot-viewer .dr-modal-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snapshot-viewer .dr-modal-foot { flex-wrap: wrap; justify-content: flex-start; }
+.snapshot-viewer .dr-modal-foot .snapshot-actions { display: contents; }
+.snapshot-viewer .dr-modal-foot .snapshot-actions button { margin-left: auto; }
+/* Fit the frame itself to the space above the tools. Image, pointer surface and mark then share exactly one box. */
+.snapshot-stage { flex: 1; min-height: 100px; container-type: size; display: flex; align-items: center; justify-content: center; }
+.snapshot-frame { position: relative; min-width: 0; max-width: 100%; }
+.snapshot-full { display: block; width: 100%; }
+.snapshot-frame input, .snapshot-frame svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.snapshot-frame input { appearance: none; border: 0; margin: 0; padding: 0; background: transparent; cursor: crosshair; touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.snapshot-frame input:focus-visible { outline: 2px solid var(--dimos-desktop--line--focus); outline-offset: 2px; }
+.snapshot-frame svg { pointer-events: none; }
+.snapshot-mark-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.snapshot-mark-tools .hint { flex: 1 1 170px; margin: 0 0 0 6px; }
+@container (max-width: 760px) {
+    .snapshot-mark-tools .hint { flex-basis: 100%; margin: 0; order: -1; }
+}
+@container (max-width: 520px) {
+    .snapshot-viewer .dr-modal-body, .snapshot-viewer .dr-modal-foot { padding: 10px; gap: 8px; }
+    .snapshot-viewer .dr-modal-foot button span, .snapshot-mark-tools .snapshot-secondary { display: none; }
+    .snapshot-viewer .dr-modal-foot .dr-btn, .snapshot-mark-tools .dr-btn { padding-inline: 7px; min-height: 40px; gap: 4px; font-size: 12px; }
+    .snapshot-viewer .dr-modal-foot button, .snapshot-mark-tools .dr-btn { min-width: 40px; }
+}
+@container (max-width: 360px) {
+    .snapshot-mark-tools .dr-btn--primary svg { display: none; }
+}
 .cloud-menu { padding: 6px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--dimos-desktop--effect--shadow-md); max-height: min(70vh, 520px); overflow-y: auto; max-width: calc(100vw - 16px); }
 .cloud-empty { font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); padding: 4px 8px 8px; margin: 0; }
 .cameras-3d-row { padding: 6px 8px; }

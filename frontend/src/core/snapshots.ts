@@ -86,6 +86,62 @@ export async function snapshot3d(capture: () => string): Promise<Blob> {
 export const canvasToPng = (canvas: HTMLCanvasElement): Promise<Blob> =>
     new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("the picture couldn't be encoded"))), "image/png"))
 
+/** In the saved PNG's pixels. A point has no width or height. */
+export type SnapshotMark = { x: number; y: number; width: number; height: number }
+type PictureSize = Pick<HTMLImageElement, "naturalWidth" | "naturalHeight">
+
+/** Keep the press in picture coordinates, even if the image moves or resizes before release. */
+export function snapshotMark(
+    picture: PictureSize,
+    box: Pick<DOMRect, "left" | "top" | "width" | "height">,
+    pointer: { clientX: number; clientY: number },
+    start?: SnapshotMark,
+): SnapshotMark {
+    const scaleX = picture.naturalWidth / box.width
+    const scaleY = picture.naturalHeight / box.height
+    const x = Math.max(0, Math.min(picture.naturalWidth, (pointer.clientX - box.left) * scaleX))
+    const y = Math.max(0, Math.min(picture.naturalHeight, (pointer.clientY - box.top) * scaleY))
+    if (!start) {
+        return { x, y, width: 0, height: 0 }
+    }
+    const width = Math.abs(start.x - x)
+    const height = Math.abs(start.y - y)
+    // A tap can wander a few screen pixels. A box needs room on both axes.
+    if (width < 4 * scaleX || height < 4 * scaleY) {
+        return start
+    }
+    return { x: Math.min(start.x, x), y: Math.min(start.y, y), width, height }
+}
+
+/** One outline for both the gallery's SVG and the exported PNG. Leave the object itself visible. */
+export function snapshotOutline(picture: PictureSize, { x, y, width, height }: SnapshotMark) {
+    const unit = Math.max(1, Math.max(picture.naturalWidth, picture.naturalHeight) / 320)
+    const r = 6 * unit
+    // A hollow ring with four ticks pointing at its center.
+    const path = width
+        ? `M${x} ${y}h${width}v${height}h${-width}Z`
+        : `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z` +
+          `M${x - 9 * unit} ${y}h${5 * unit}M${x + 9 * unit} ${y}h${-5 * unit}` +
+          `M${x} ${y - 9 * unit}v${5 * unit}M${x} ${y + 9 * unit}v${-5 * unit}`
+    const strokes = [
+        { color: "#101419", width: 2.5 * unit }, // theme-ok: dark keyline on light parts of the saved image
+        { color: "#ffdf00", width: 1.25 * unit }, // theme-ok: bright ink on dark parts of the saved image
+    ]
+    return { path, strokes }
+}
+
+export function markedSnapshot(picture: HTMLImageElement, outline: ReturnType<typeof snapshotOutline>): Promise<Blob> {
+    const canvas = composeSnapshot([picture], picture.naturalWidth, picture.naturalHeight)
+    const context = canvas.getContext("2d")!
+    const path = new Path2D(outline.path)
+    for (const stroke of outline.strokes) {
+        context.strokeStyle = stroke.color
+        context.lineWidth = stroke.width
+        context.stroke(path)
+    }
+    return canvasToPng(canvas)
+}
+
 /** A file name for downloading a snapshot: the view or camera and when it was taken. */
 export function downloadName(snapshot: Snapshot): string {
     const when = new Date(snapshot.created).toISOString().replace(/\.\d+Z$/, "").replaceAll(":", "-")

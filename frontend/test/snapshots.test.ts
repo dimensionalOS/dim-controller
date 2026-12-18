@@ -1,13 +1,22 @@
 // Snapshots (core/snapshots.ts, server/src/snapshots.rs): a picture goes to the backend as PNG bytes with its view and
 // source in the query, the gallery follows the list each answer carries, and a download is named for what it shows.
 import { assertEquals } from "jsr:@std/assert@1"
-import { deleteSnapshot, downloadName, saveSnapshot, type Snapshot, snapshots, snapshotUrl } from "../src/core/snapshots.ts"
+import { deleteSnapshot, downloadName, saveSnapshot, type Snapshot, snapshotMark, snapshots, snapshotUrl } from "../src/core/snapshots.ts"
 
 const color: Snapshot = { name: "1761400000000_camera_dimos-color-image.png", view: "camera", source: "dimos-color-image", created: Date.UTC(2026, 9, 25, 5, 32, 1), bytes: 10 }
 
 Deno.test("downloads are named for the view or camera and the time", () => {
     assertEquals(downloadName(color), "dimos-color-image_2026-10-25T05-32-01.png")
     assertEquals(downloadName({ ...color, view: "3d", source: "" }), "3d-view_2026-10-25T05-32-01.png")
+})
+
+Deno.test("a tap and a reverse drag past the edge stay on the saved pixels when the gallery resizes", () => {
+    const picture = { naturalWidth: 1600, naturalHeight: 900 }
+    const box = { left: 80, top: 40, width: 800, height: 450 }
+    const start = snapshotMark(picture, box, { clientX: 680, clientY: 340 })
+    assertEquals(snapshotMark(picture, box, { clientX: 682, clientY: 338 }, start), { x: 1200, y: 600, width: 0, height: 0 })
+    const smaller = { left: 20, top: 10, width: 400, height: 225 }
+    assertEquals(snapshotMark(picture, smaller, { clientX: 5, clientY: 60 }, start), { x: 0, y: 200, width: 1200, height: 400 })
 })
 
 Deno.test("save posts the PNG with its view and source; the gallery takes the list from each answer", async () => {
