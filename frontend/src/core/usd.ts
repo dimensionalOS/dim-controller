@@ -15,8 +15,10 @@ import { meshLog } from "./meshCache.ts"
 export interface UsdParser {
     /** a layer this parser can read, by its `#usda` header rather than its name */
     isUsda(text: string): boolean
-    /** the layer as the same RobotDescription parseUrdf gives; throws when the text is not a USD layer */
-    parseUsda(text: string): RobotDescription
+    /** the layer as the same RobotDescription parseUrdf gives, its sublayers (as authored → text) composed under it; throws when the text is not a USD layer */
+    parseUsda(text: string, options?: { layers?: ReadonlyMap<string, string> }): RobotDescription
+    /** the layers its `subLayers` names, strongest first, as authored (a parser without it composes none) */
+    usdaSublayers?(text: string): string[]
     /** every asset path the layer names, as it authored them (the app reads them off the description instead) */
     usdaMeshUris?(text: string): string[]
     /**
@@ -77,4 +79,64 @@ export function usdAssetHashes(text: string, of: UsdParser): Map<string, string>
         meshLog("the USD layer's asset hashes couldn't be read, so its meshes aren't cached:", error)
         return new Map()
     }
+}
+
+/**
+ * The served root layer's `customLayerData` key holding each served file's version, as an ArResolver gives one per
+ * layer: its name as asked for → "sha256:<hex>" of its bytes. A file is cached by it and refetched once it changes.
+ */
+export const VERSIONS_KEY = "dimos:fileVersions"
+
+/** Each served name to its version, from the root layer's VERSIONS_KEY dictionary; empty when the server sent none. */
+export function servedVersions(text: string): Map<string, string> {
+    const versions = new Map<string, string>()
+    const start = text.indexOf(`dictionary "${VERSIONS_KEY}"`)
+    if (start < 0) {
+        return versions
+    }
+    const entry = /\s*string\s+"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"/y
+    entry.lastIndex = text.indexOf("{", start) + 1
+    for (let match = entry.exec(text); match; match = entry.exec(text)) {
+        versions.set(unescape(match[1]), unescape(match[2]))
+    }
+    return versions
+}
+
+const unescape = (quoted: string) => quoted.replace(/\\(.)/g, "$1")
+
+/** A path that names a file next to the layer naming it (not absolute, not a URL or a drive). */
+const isRelativePath = (path: string) => !!path && !path.startsWith("/") && !/^[A-Za-z][A-Za-z0-9+.-]*:/.test(path)
+
+/** `authored` as named from a layer served as `from`: `files/parts/g.usda` + `../y.usda` is `files/y.usda` (posix normpath). */
+export function servedName(from: string, authored: string): string {
+    if (!isRelativePath(authored)) {
+        return authored
+    }
+    const parts: string[] = []
+    for (const part of [...from.split("/").slice(0, -1), ...authored.split("/")]) {
+        if (part === ".." && parts.length && parts[parts.length - 1] !== "..") {
+            parts.pop()
+        } else if (part && part !== ".") {
+            parts.push(part)
+        }
+    }
+    return parts.join("/")
+}
+
+/** strings first, so an `@` inside one is left alone; then `@@@path@@@` and `@path@` */
+const ASSET_PATHS = /"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|@@@([\s\S]*?)@@@|@([^@\n]*)@/g
+
+/**
+ * A layer served as `name` with every relative asset path it authors (sublayers, references, payloads, textures)
+ * rewritten as the name the server serves it by, so its sublayers and assets are asked for, cached and composed by one
+ * name whichever layer names them.
+ */
+export function anchorLayer(text: string, name: string): string {
+    return text.replace(ASSET_PATHS, (whole, triple?: string, single?: string) => {
+        const path = triple ?? single
+        if (path === undefined || !isRelativePath(path)) {
+            return whole
+        }
+        return triple !== undefined ? `@@@${servedName(name, path)}@@@` : `@${servedName(name, path)}@`
+    })
 }

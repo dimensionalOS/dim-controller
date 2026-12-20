@@ -12,7 +12,9 @@
 // Every file is kept in IndexedDB (core/meshCache.ts) and used with no request while its hash is the one the
 // description names. What identifies it differs: a URDF names the file `path.stl?hash=<sha256>` (and an outdated copy
 // is asked for as `&have=<the cached hash>`, which only that form can carry), a USD layer names the plain path and
-// carries the hash beside it in standard `assetInfo` (core/usd.ts), which dimos will not serve a subtree without. A
+// the served root carries every file's version (its sha256, as an ArResolver's) in its customLayerData, else the
+// layer's own `assetInfo` hash beside the path (core/usd.ts). A USD root's sublayers are fetched (each cached by its
+// version too) and composed under it, at any depth (core/usdLayers.ts); the model is drawn from what has come so far. A
 // file the description identifies neither way is cached under the hash of the description's own text, so it is still
 // cached but goes stale only when the description changes (dimos's UrdfManager dropped ?hash= on 10-23).
 //
@@ -22,11 +24,12 @@ import { decode, encode } from "./lcm/lcm.ts"
 import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
 import { decodeMeshFile, meshGeometry, meshTextures, meshUris, parseUrdf } from "dimos-react/three"
-import { cachedFile, cacheWork, meshLog, splitHash, storeFile } from "./meshCache.ts"
+import { cachedFile, cacheWork, matchesHash, meshLog, splitHash, storeFile } from "./meshCache.ts"
 import { loadSplats, type SplatAsset, splatFileType, StaleBuildError } from "./splats.ts"
 import { imageTexture, isImage } from "./imageTexture.ts"
 import type { RobotDescription } from "./robotDescription.ts"
-import { isUsdName, USD_REQUEST, usdAssetHashes, usdParser } from "./usd.ts"
+import { isUsdName, servedVersions, USD_REQUEST, usdAssetHashes, usdParser } from "./usd.ts"
+import { UsdLayers } from "./usdLayers.ts"
 
 export const FILE_REQUEST = dimosKey("/render_file_request", "std_msgs.String")
 /** the older dimos's: the URDF on /robot_description, meshes asked for on /file_request */
@@ -77,6 +80,12 @@ export class UrdfSource {
     #text = ""
     /** a USD layer's `assetInfo` hashes: the file's path as the layer names it → "sha256:…" (empty for a URDF) */
     #assetHashes = new Map<string, string>()
+    /** the served root's version of each file it reaches, by served name (empty for a URDF or a server that sends none) */
+    #versions: ReadonlyMap<string, string> = new Map()
+    /** the USD root's sublayers being gathered and composed (null: a URDF, or a root with none) */
+    #layers: UsdLayers | null = null
+    /** the description's text with every sublayer it composes: what a file it identifies no other way is cached under */
+    #hashText = ""
     /** said once: a USD layer came that this build can't read */
     #saidNoUsd = false
     /** which kind of description is in use: the first that came, the other kind then being ignored */
@@ -231,32 +240,66 @@ export class UrdfSource {
             meshLog(`${kind} came after ${this.#kind}: ignored, the first description is the one in use`)
             return
         }
-        try {
-            const description = asUsd ? usd!.parseUsda(text) : parseUrdf(text)
+        if (asUsd && usd!.usdaSublayers?.(text).length) {
+            const layers = new UsdLayers(text, servedVersions(text), usd!)
             this.#text = text
             this.#kind = kind
-            this.#assetHashes = asUsd ? usdAssetHashes(text, usd!) : new Map()
             this.#meshRequestKey = requestKey
-            this.#asked.clear()
-            this.#have.clear()
-            this.#descriptionHash = ""
-            this.#failed.clear()
-            this.#lookingUp.clear()
-            this.#cacheChecked = false
-            const ranks = fileRanks(description)
-            this.#files = meshUris(description).sort((a, b) => ranks.get(a)! - ranks.get(b)!)
-            this.#descriptionAt = performance.now()
-            this.#ranks = ranks
-            this.#drawnRanks.clear()
-            const named = this.#files.filter((uri) => splitHash(uri).hash).length
-            const beside = this.#files.filter((uri) => !splitHash(uri).hash && this.#assetHashes.has(uri)).length
-            meshLog(`${kind}: ${this.#files.length} files, ${named} hashed in their name, ${beside} in assetInfo, the rest cached under the ${kind}'s`)
-            this.state.update({ description, meshesWanted: meshUris(description).length, problem: null })
-            this.#count()
-            this.cacheLookup = this.#loadCached(description)
+            this.#layers = layers
+            layers.gather().then(() => this.#compose(layers))
+            return
+        }
+        try {
+            const description = asUsd ? usd!.parseUsda(text) : parseUrdf(text)
+            this.#layers = null
+            this.#apply(description, text, kind, requestKey, asUsd ? servedVersions(text) : new Map(), asUsd ? usdAssetHashes(text, usd!) : new Map(), text)
         } catch (error) {
             this.state.update({ problem: `the ${kind}: ${error}` })
         }
+    }
+
+    /** The root with every sublayer had so far composed under it, in use as the description (again as each one comes). */
+    #compose(layers: UsdLayers) {
+        if (this.#layers !== layers) {
+            return
+        }
+        try {
+            const texts = [layers.root, ...layers.layers.values()]
+            const hashes = new Map(texts.flatMap((text) => [...usdAssetHashes(text, layers.parser)]))
+            const hashText = [layers.root, ...[...layers.layers].map(([name, text]) => `${name}\n${text}`)].join("\n")
+            this.#apply(layers.compose(), layers.root, "USD", this.#meshRequestKey ?? FILE_REQUEST, layers.versions, hashes, hashText)
+        } catch (error) {
+            this.state.update({ problem: `the USD: ${error}` })
+        }
+        this.#askForMeshes()
+    }
+
+    /** Puts a parsed description in use: its files ranked, looked up in the cache, the rest asked for. */
+    #apply(description: RobotDescription, text: string, kind: "URDF" | "USD", requestKey: string, versions: ReadonlyMap<string, string>, assetHashes: Map<string, string>, hashText: string) {
+        this.#text = text
+        this.#kind = kind
+        this.#versions = versions
+        this.#assetHashes = assetHashes
+        this.#hashText = hashText
+        this.#meshRequestKey = requestKey
+        this.#asked.clear()
+        this.#have.clear()
+        this.#descriptionHash = ""
+        this.#failed.clear()
+        this.#lookingUp.clear()
+        this.#cacheChecked = false
+        const ranks = fileRanks(description)
+        this.#files = meshUris(description).sort((a, b) => ranks.get(a)! - ranks.get(b)!)
+        this.#descriptionAt = performance.now()
+        this.#ranks = ranks
+        this.#drawnRanks.clear()
+        const named = this.#files.filter((uri) => splitHash(uri).hash).length
+        const served = this.#files.filter((uri) => !splitHash(uri).hash && versions.has(uri)).length
+        const beside = this.#files.filter((uri) => !splitHash(uri).hash && !versions.has(uri) && assetHashes.has(uri)).length
+        meshLog(`${kind}: ${this.#files.length} files, ${named} hashed in their name, ${served} versioned by the server, ${beside} in assetInfo, the rest cached under the ${kind}'s`)
+        this.state.update({ description, meshesWanted: meshUris(description).length, problem: null })
+        this.#count()
+        this.cacheLookup = this.#loadCached(description)
     }
 
     /**
@@ -267,7 +310,7 @@ export class UrdfSource {
      */
     #hashOf(uri: string): { base: string; hash: string | null } {
         const { base, hash } = splitHash(uri)
-        return { base, hash: hash ?? this.#assetHashes.get(uri) ?? (this.#descriptionHash || null) }
+        return { base, hash: hash ?? this.#versions.get(base) ?? this.#assetHashes.get(uri) ?? (this.#descriptionHash || null) }
     }
 
     #loaded = (uri: string) => this.geometries.has(uri) || this.splats.has(uri) || this.textures.has(uri)
@@ -279,6 +322,11 @@ export class UrdfSource {
             file = decodeMeshFile(bytes)
         } catch (error) {
             this.state.update({ problem: `/file_info: ${error}` })
+            return
+        }
+        const layers = this.#layers
+        if (layers?.isLayer(file.uri)) {
+            layers.accept(file.uri, file.data).then((took) => took && this.#compose(layers))
             return
         }
         if (file.uri.endsWith(".urdf") || isUsdName(file.uri)) {
@@ -314,14 +362,9 @@ export class UrdfSource {
      * `?hash=` value doesn't say what it is of, so it's taken as given.
      */
     async #store(base: string, hash: string, data: Uint8Array) {
-        const [algorithm, hex] = hash.split(":")
-        if (algorithm === "sha256" && hex && globalThis.crypto?.subtle) {
-            const digest = await crypto.subtle.digest("SHA-256", data as unknown as ArrayBuffer)
-            const got = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-            if (got !== hex) {
-                meshLog(`${base.split("/").pop()} isn't what the description says it is (sha256 ${got.slice(0, 12)}…, not ${hex.slice(0, 12)}…): drawn, not cached`)
-                return
-            }
+        if (!await matchesHash(hash, data)) {
+            meshLog(`${base.split("/").pop()} isn't what the description says it is (not ${hash.slice(0, 19)}…): drawn, not cached`)
+            return
         }
         storeFile(base, hash, data)
     }
@@ -382,7 +425,7 @@ export class UrdfSource {
     async #loadCached(description: RobotDescription) {
         const loads: Promise<unknown>[] = []
         const counts = { hit: 0, hitBytes: 0, stale: 0, missing: 0 }
-        const descriptionHash = await textHash(this.#text)
+        const descriptionHash = await textHash(this.#hashText)
         if (this.state.get().description !== description) {
             return
         }
@@ -444,6 +487,7 @@ export class UrdfSource {
         if (!description && this.#users && !this.#descriptionAsk) {
             this.#putDescriptionRequests()
         }
+        this.#askForLayers()
         if (!description || !this.connection.client || !this.#users || !this.#cacheChecked) {
             return
         }
@@ -461,6 +505,29 @@ export class UrdfSource {
                 requests.put(encode("std_msgs.String", { data: have ? `${uri}&have=${have}` : uri }))
                 meshLog(`asked for ${uri.split("/").pop()?.split("?")[0]}${have ? " (cached copy outdated)" : ""} ${this.#since()}`)
                 this.#asked.set(uri, now)
+            } catch {
+                // not open yet: the next tick asks
+                return
+            }
+        }
+    }
+
+    /** Asks for each sublayer neither had nor in the cache at this version, again after meshRetryMs without a reply. */
+    #askForLayers() {
+        const layers = this.#layers
+        if (!layers || !this.connection.client || !this.#users) {
+            return
+        }
+        const now = Date.now()
+        const requests = this.#publisher(this.#meshRequestKey ?? FILE_REQUEST)!
+        for (const name of layers.toAsk()) {
+            if (now - (layers.asked.get(name) ?? -Infinity) <= this.meshRetryMs) {
+                continue
+            }
+            try {
+                requests.put(encode("std_msgs.String", { data: name }))
+                layers.asked.set(name, now)
+                meshLog(`asked for layer ${name} ${this.#since()}`)
             } catch {
                 // not open yet: the next tick asks
                 return

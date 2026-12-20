@@ -149,3 +149,13 @@ async function storeFileNow(base: string, hash: string, data: Uint8Array) {
         meshLog(`storing ${base} failed:`, error)
     }
 }
+
+/** False when `hash` says what it is of (`sha256:<hex>`) and the bytes aren't that; true otherwise (a bare hash, or no crypto.subtle over plain http). */
+export async function matchesHash(hash: string, data: Uint8Array): Promise<boolean> {
+    const [algorithm, hex] = hash.split(":")
+    if (algorithm !== "sha256" || !hex || !globalThis.crypto?.subtle) {
+        return true
+    }
+    const digest = await crypto.subtle.digest("SHA-256", data as unknown as ArrayBuffer)
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("") === hex
+}

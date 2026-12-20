@@ -17,7 +17,7 @@ import { cachedFile, resetCacheConnection } from "../src/core/meshCache.ts"
 import { indexedDbIdle, until } from "./settle.ts"
 import { decode } from "../src/core/lcm/lcm.ts"
 import { FILE_INFO, FILE_REQUEST, UrdfSource } from "../src/core/urdfSource.ts"
-import { installUsdParser, isUsdName, type UsdParser } from "../src/core/usd.ts"
+import { anchorLayer, installUsdParser, isUsdName, servedVersions, type UsdParser } from "../src/core/usd.ts"
 import type { RobotDescription } from "../src/core/robotDescription.ts"
 
 ;(globalThis as { DOMParser?: unknown }).DOMParser = DOMParser
@@ -247,4 +247,148 @@ Deno.test("a build with no USD parser asks only for the URDF, and ignores a laye
         assertEquals(source.state.get().problem, null, "and nothing is wrong with the page")
         release()
     })
+})
+
+/** sha256 "sha256:<hex>" of text, as the server versions a file */
+async function versionOf(text: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))
+    return `sha256:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`
+}
+
+/** a layer of one Xform per mesh it references */
+const meshLayer = (meshes: string[], sublayers: string[] = [], versions: Map<string, string> = new Map()) =>
+    `#usda 1.0\n(\n${versions.size ? `    customLayerData = {\n        dictionary "dimos:fileVersions" = {\n${[...versions].map(([name, version]) => `            string "${name}" = "${version}"\n`).join("")}        }\n    }\n` : ""}${sublayers.length ? `    subLayers = [${sublayers.map((name) => `@${name}@`).join(", ")}]\n` : ""})\n` +
+    meshes.map((mesh, index) => `def Xform "part${index}" (prepend references = @${mesh}@) {}\n`).join("")
+
+/** the stand-in with sublayers: each layer's meshes, its own sublayers' under it (the parser's flat name → text map) */
+function layeredStandIn(): UsdParser {
+    const base = standIn()
+    const sublayersOf = (text: string) => [...(text.match(/subLayers = \[([^\]]*)\]/)?.[1] ?? "").matchAll(/@([^@]+)@/g)].map((match) => match[1])
+    const composed = (text: string, layers: ReadonlyMap<string, string>, depth = 0): string =>
+        depth > 8 ? text : [text, ...sublayersOf(text).flatMap((name) => layers.has(name) ? [composed(layers.get(name)!, layers, depth + 1)] : [])].join("\n")
+    return {
+        ...base,
+        usdaSublayers: sublayersOf,
+        parseUsda: (text, options) => base.parseUsda(composed(text, options?.layers ?? new Map())),
+    }
+}
+
+/** a page load over a root with sublayers: every file it names served from `files` (name → text), until `meshes` are drawn */
+async function loadLayered(root: string, files: Map<string, string>, meshes: number) {
+    const requests: string[] = []
+    const handlers = new Map<string, (message: { bytes: Uint8Array }) => void>()
+    const connection = {
+        client: {
+            publisher: (key: string) => ({
+                put(bytes: Uint8Array) {
+                    const asked = String(decode("std_msgs.String", bytes).data)
+                    if (key !== FILE_REQUEST) {
+                        return
+                    }
+                    requests.push(asked)
+                    const text = asked === "*.usd" ? root : files.get(asked)
+                    if (text !== undefined) {
+                        setTimeout(() => handlers.get(FILE_INFO)?.({ bytes: fileInfo(asked, asked === MESH ? stl() : new TextEncoder().encode(text)) }))
+                    }
+                },
+                close() {},
+            }),
+        },
+        status: new Store({ state: "connected" } as ConnectionState),
+        subscribe(key: string, _options: unknown, onMessage: (message: { bytes: Uint8Array }) => void) {
+            handlers.set(key, onMessage)
+            return () => handlers.delete(key)
+        },
+    } as unknown as Connection
+    const source = new UrdfSource(connection)
+    const release = source.acquire()
+    await until(source.state, (state) => state.meshesLoaded >= meshes)
+    const state = source.state.get()
+    release()
+    await indexedDbIdle()
+    return { requests: [...new Set(requests)].filter((name) => name !== "*.urdf" && name !== "*.usd"), description: state.description }
+}
+
+Deno.test("a root's sublayers, at any depth, are fetched by served name, composed, and cached by the version the root gives", async () => {
+    await withUsd(layeredStandIn(), async () => {
+        // parts/a.usda names its own sublayer relative to itself: served as parts/deeper/b.usda
+        const b = meshLayer([MESH])
+        const a = meshLayer([], ["./deeper/b.usda"])
+        const files = new Map([["parts/a.usda", a], ["parts/deeper/b.usda", b], [MESH, ""]])
+        const versions = async (changedB: string) => new Map([["parts/a.usda", await versionOf(a)], ["parts/deeper/b.usda", await versionOf(changedB)], [MESH, HASH]])
+        const root = meshLayer([], ["parts/a.usda"], await versions(b))
+
+        const first = await loadLayered(root, files, 1)
+        assertEquals(first.requests, ["parts/a.usda", "parts/deeper/b.usda", MESH], "each sublayer by its served name, then the mesh the deepest names")
+        assertEquals(first.description?.links[0].visuals.map((visual) => visual.mesh), [MESH], "composed under the root")
+        assertEquals((await cachedFile("parts/deeper/b.usda"))?.hash, await versionOf(b), "cached under its version")
+
+        resetCacheConnection()
+        const second = await loadLayered(root, files, 1)
+        assertEquals(second.requests, [], "nothing asked while every version is unchanged")
+
+        // b changed on the server: the root names its new version, so b (and only b) is fetched again
+        const changedB = `${b}# edited\n`
+        files.set("parts/deeper/b.usda", changedB)
+        resetCacheConnection()
+        const third = await loadLayered(meshLayer([], ["parts/a.usda"], await versions(changedB)), files, 1)
+        assertEquals(third.requests, ["parts/deeper/b.usda"], "the changed layer refetched, the unchanged one and the mesh from the cache")
+        assertEquals((await cachedFile("parts/deeper/b.usda"))?.hash, await versionOf(changedB))
+    })
+})
+
+Deno.test("a sublayer the root gives no version is fetched every load, never drawn stale from the cache", async () => {
+    await withUsd(layeredStandIn(), async () => {
+        const files = new Map([["a.usda", meshLayer([MESH])], [MESH, ""]])
+        const root = meshLayer([], ["a.usda"])
+        assertEquals((await loadLayered(root, files, 1)).requests, ["a.usda", MESH])
+        resetCacheConnection()
+        files.set("a.usda", meshLayer([MESH, MESH]))
+        // the mesh has no version either, so it is keyed by the composed layers' text, which changed with a.usda
+        assertEquals((await loadLayered(root, files, 1)).requests, ["a.usda", MESH], "asked again: nothing says the copy it had is current")
+    })
+})
+
+Deno.test("a sublayer reply that isn't the version the root names is ignored, not cached or composed", async () => {
+    await withUsd(layeredStandIn(), async () => {
+        const good = meshLayer([MESH])
+        const root = meshLayer([], ["a.usda"], new Map([["a.usda", await versionOf(good)], [MESH, HASH]]))
+        const handlers = new Map<string, (message: { bytes: Uint8Array }) => void>()
+        const connection = {
+            client: { publisher: () => ({ put() {}, close() {} }) },
+            status: new Store({ state: "connected" } as ConnectionState),
+            subscribe(key: string, _options: unknown, onMessage: (message: { bytes: Uint8Array }) => void) {
+                handlers.set(key, onMessage)
+                return () => handlers.delete(key)
+            },
+        } as unknown as Connection
+        const source = new UrdfSource(connection)
+        const release = source.acquire()
+        handlers.get(FILE_INFO)!({ bytes: fileInfo("*.usd", new TextEncoder().encode(root)) })
+        await until(source.state, (state) => state.description !== null)
+        // another publisher answering the name with its own stage (dimos's UsdManager answers any *.usda)
+        handlers.get(FILE_INFO)!({ bytes: fileInfo("a.usda", new TextEncoder().encode(meshLayer(["/other.stl"]))) })
+        await indexedDbIdle()
+        assertEquals(source.state.get().description?.links[0].visuals.length, 0, "not composed")
+        assertEquals(await cachedFile("a.usda"), null, "not cached")
+        handlers.get(FILE_INFO)!({ bytes: fileInfo("a.usda", new TextEncoder().encode(good)) })
+        await until(source.state, (state) => state.description?.links[0].visuals.length === 1)
+        assertEquals(source.state.get().description?.name, "little_arm", "a sublayer reply is never taken for the description")
+        await source.cacheLookup
+        release()
+        await indexedDbIdle()
+    })
+})
+
+Deno.test("a served root's versions are read as pxr writes them, and a sublayer's paths anchored at its served name", () => {
+    // what dimos's world_files serves: pxr's ExportToString of customLayerData["dimos:fileVersions"]
+    const root = `#usda 1.0\n(\n    customLayerData = {\n        dictionary "dimos:fileVersions" = {\n            string "files/a b.usda" = "sha256:00"\n            string "x.usda" = "sha256:11"\n        }\n    }\n    defaultPrim = "r"\n)\n`
+    assertEquals([...servedVersions(root)], [["files/a b.usda", "sha256:00"], ["x.usda", "sha256:11"]])
+    assertEquals(servedVersions(LAYER).size, 0, "a server that sends none")
+    const layer = `#usda 1.0\n(\n    doc = "mail me@x.com @y@"\n    subLayers = [@./s.usda@, @@@q/r.usda@@@]\n)\ndef X "a" (prepend references = @../m.usda@) { asset f = @http://x/y.png@\n asset g = @/abs/g.png@ }`
+    assertEquals(
+        anchorLayer(layer, "w/v/l.usda"),
+        `#usda 1.0\n(\n    doc = "mail me@x.com @y@"\n    subLayers = [@w/v/s.usda@, @@@w/v/q/r.usda@@@]\n)\ndef X "a" (prepend references = @w/m.usda@) { asset f = @http://x/y.png@\n asset g = @/abs/g.png@ }`,
+        "relative paths named as the server serves them (files/parts/g.usda + ../y.usda is files/y.usda); strings, URLs and absolute paths left alone",
+    )
 })
