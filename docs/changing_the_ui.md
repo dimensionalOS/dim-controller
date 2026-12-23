@@ -111,7 +111,10 @@ Nothing waits on the network to render: the first render uses the answers this b
 runs, the RPC and action buttons: `lastKnown` in `core/earlyFetch.ts`; the topics, `core/transport.ts`) and each fresh one fills in as it
 arrives. The fresh ones come in the request the page already makes: the server puts them in `index.html` as JSON
 (`server/src/startup.rs`), and a page the service worker served from this browser gets them from the fresh
-`index.html` it asks for meanwhile (`tools/sw.js`), so a warm load needs no round trip before its first frame. The build
+`index.html` it asks for meanwhile (`tools/sw.js`), so a warm load needs no round trip before its first frame. Over
+plain http (a phone on Desktop's LAN port: no service worker) a warm load is the one `index.html` round trip: the hashed
+assets come from the browser's cache and Desktop's `theme.css` from this browser's copy of it (index.html), while the
+fresh one loads behind. The build
 writes a `.br` and `.gz` copy of each file (`tools/precompress.ts`), which the server sends as they are; hashed
 `assets/` are cached for good and `index.html` is always revalidated (`server/src/main.rs`).
 
