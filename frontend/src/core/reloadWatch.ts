@@ -10,7 +10,9 @@ export function watchReload() {
     const check = async () => {
         try {
             const response = await fetch("reload.json", { cache: "no-store" })
-            const id = response.ok ? `${(await response.json()).id}` : ""
+            // the server answers a missing file with the page (200, HTML), which is no reload.json either
+            const json = response.ok && (response.headers.get("content-type") ?? "").includes("json")
+            const id = json ? `${(await response.json()).id}` : ""
             if (current === null) {
                 current = id
             } else if (id !== current && id !== "") {
