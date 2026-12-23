@@ -92,6 +92,13 @@ the viewer switches glow to cubes and says so in the bar. Coloring is a gradient
 accumulating, aged out in the shader), so a new scan costs one partial buffer upload. The view only redraws when
 something changed. Settings → Stats shows fps, CPU per frame and gateway-to-screen latency.
 
+**Control latency.** With an odometry (nav_msgs/Odometry) pose layer on, each square-wave step of a drive command on an
+axis (forward, sideways, turn: still to moving, a flip, a stop) is matched to the first odometry sample that moves that
+way past odometry's own jitter (measured just before the step), and the delay (command published → odometry arriving,
+on the page's clock) is kept: the last 200 in the `lv.controlLatency` setting (`GET api/settings`, each with its time,
+axis, from/to and `delayMs`), one `[control latency]` console line each, and the median of the last 20 in the Network
+panel's numbers. Odometry without a twist is differentiated from its pose. No odometry layer on: nothing is measured.
+
 ## Layout
 
 One arrangement, made of panels:

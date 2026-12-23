@@ -9,6 +9,7 @@ import { encode } from "./lcm/lcm.ts"
 import { loadedSetting, persistentStore, Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
 import { autoTopics, type DriveTopic, type Module, parseTopics, TWIST, TWIST_STAMPED, zenohKey } from "./cmdvel.ts"
+import { controlLatency } from "./controlLatency.ts"
 import { type Axes, type Axis, defaultTwist, type RobotProfile, type Twist } from "../profile/types.ts"
 
 const zeroOf = (type: string) => encode(type, {})
@@ -357,6 +358,8 @@ export class Drive {
             }
         }
         this.state.update({ publishing: true, sent: state.sent + 1, error })
+        // what went out, for the latency from a command step to odometry (core/controlLatency.ts)
+        controlLatency.command({ vx: twist.linear[0], vy: twist.linear[1], wz: twist.angular[2] }, performance.now())
     }
 
     /** Sets a profile slider (or steps it) and publishes its message. */

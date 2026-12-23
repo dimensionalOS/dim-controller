@@ -6,6 +6,7 @@ import { poseMatrix, subscribeDecoded, placeMatrix } from "../core/layers/helper
 import { stampMsOf } from "../core/layers/placement.ts"
 import { FatLines } from "dimos-react/three"
 import { robotPose } from "../core/robot.ts"
+import { controlLatency, type Velocity } from "../core/controlLatency.ts"
 import { useStore, type Store } from "../core/store.ts"
 import type { Topic } from "../core/transport.ts"
 import { ColorSwatch, Field, Select, Slider, Toggle } from "dimos-react"
@@ -38,6 +39,11 @@ class PoseLayer {
     #fixedFrame = ""
     #count = 0
     #since = performance.now()
+    /** an Odometry's velocity, for the control latency (core/controlLatency.ts) */
+    #latency: ReturnType<typeof controlLatency.watch> | null = null
+    /** its twist has said something (not all zeros) once: else the velocity is the pose's change */
+    #twistFilled = false
+    #previous: { pose: THREE.Matrix4; at: number } | null = null
 
     constructor(readonly context: LayerContext, readonly topic: Topic, readonly settings: Store<PoseSettings>) {
         this.#axes = new THREE.AxesHelper(1)
@@ -49,6 +55,30 @@ class PoseLayer {
         settings.subscribe(() => this.#restyle())
         this.#restyle()
         this.#stop = subscribeDecoded(context, topic, { maxHz: 50 }, (message, timestamp) => this.#onMessage(message, timestamp))
+        if (topic.type === "nav_msgs.Odometry") {
+            this.#latency = controlLatency.watch(topic.key)
+        }
+    }
+
+    /** the body-frame velocity: the twist, or (a twist never filled in) the pose's change since the last message */
+    // deno-lint-ignore no-explicit-any
+    #velocity(message: any, pose: THREE.Matrix4, at: number): Velocity | null {
+        const twist = message.twist?.twist
+        const said = { vx: twist?.linear?.x ?? 0, vy: twist?.linear?.y ?? 0, wz: twist?.angular?.z ?? 0 }
+        this.#twistFilled ||= said.vx !== 0 || said.vy !== 0 || said.wz !== 0
+        const previous = this.#previous
+        this.#previous = { pose: pose.clone(), at }
+        if (this.#twistFilled) {
+            return said
+        }
+        const seconds = previous ? (at - previous.at) / 1000 : 0
+        if (!previous || seconds <= 0) {
+            return null
+        }
+        const step = previous.pose.clone().invert().multiply(pose)
+        const moved = new THREE.Vector3().setFromMatrixPosition(step)
+        const turned = new THREE.Euler().setFromRotationMatrix(step, "ZYX").z
+        return { vx: moved.x / seconds, vy: moved.y / seconds, wz: turned / seconds }
     }
 
     #restyle() {
@@ -72,6 +102,13 @@ class PoseLayer {
         this.#stamp = stampMsOf(message)
         this.#pose = poseMatrix(pose, this.#pose ?? new THREE.Matrix4())
         this.#count++
+        if (this.#latency) {
+            const now = performance.now()
+            const velocity = this.#velocity(message, this.#pose, this.#stamp ?? now)
+            if (velocity) {
+                this.#latency.odometry(velocity, now)
+            }
+        }
         const world = placeMatrix(this.context, this.#frame, this.context.viewer.fixedFrame, this.#stamp)
         if (!world) {
             this.context.setStatus({ problem: `no TF path from "${this.#frame}" to "${this.context.viewer.fixedFrame}"`, frame: this.#frame })
@@ -123,6 +160,7 @@ class PoseLayer {
 
     dispose() {
         this.#stop()
+        this.#latency?.stop()
         robotPose.forget(this.topic.key)
         this.#trail.dispose()
         this.#axes.dispose()
