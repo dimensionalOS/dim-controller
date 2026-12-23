@@ -129,5 +129,5 @@ export const SECTIONS: Section[] = [
     section("network", "the Network modal (link history, consumers)", MAIN, "scene", { open: "network" }),
     section("gamepad", "the gamepad remapping modal (Settings → Gamepad → Remap buttons)", { stage: "settings", left: ["scene"], right: ["tf"] }, "settings", { open: "gamepad", local: FOLDS_OPEN }),
     section("menu", "the 3D view's right-click menu", MAIN, "scene", { open: "menu" }),
-    section("onboarding", "the first-run message (no blueprint running) over an empty main view", { stage: null, left: [], right: [] }, "scene", { noRun: true }),
+    section("onboarding", "the one-line notice (no blueprint running) over an empty main view", { stage: null, left: [], right: [] }, "scene", { noRun: true }),
 ]

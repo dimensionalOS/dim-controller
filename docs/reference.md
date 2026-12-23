@@ -99,7 +99,7 @@ One arrangement, made of panels:
 - **Main view** between a **left rail** (the 2D map, the 3D view) and a **right rail** (Status, Settings, Layers, TF);
   the camera is the main view by default. Docked panels meet edge to edge, no gaps.
 - **One bar** (bottom; nothing across the top, so the panels take the full height): on the left the drive keys lit
-  while held and what's being sent (disengaged: why, and Reconnect; nothing to drive yet: why, and the Launcher); in the
+  while held and what's being sent (disengaged: why, and Reconnect; nothing to drive yet: why); in the
   middle the main view's own actions (a camera: fit / fill, next camera, mode; the 3D view: follow; the map: follow,
   fit), focus and the palette; on the right a chip for each problem (the link when it's lost, connecting, degraded or
   slow; TF; rendering; Logs, a fixed-width count of the running blueprint's warnings and errors no one has seen yet,
@@ -274,8 +274,7 @@ E.g. `unitree-go2-basic` → `/cmd_vel` (GO2Connection's); `unitree-go2` → `/t
 already forwards to the robot's `cmd_vel` and mixes in the planner's `nav_cmd_vel`).
 
 When every running blueprint is known and none has a velocity input, the Controller says so ("… has no cmd_vel input,
-so driving won't do anything") with a button to the Launcher filtered to blueprints with a `cmd_vel` stream; "Just
-view" hides it until what's running changes. It follows Desktop's `runs` / `launch` events, so it updates as runs
+so driving won't do anything") in a one-line notice at the top of the main view. It follows Desktop's `runs` / `launch` events, so it updates as runs
 start and stop. The agent's `POST api/drive` still sends to one topic (its `topic`, else the first of the list).
 
 The agent drives with `POST api/drive` (no arming needed; `dryRun` sends nothing); the drive HUD shows its command, and

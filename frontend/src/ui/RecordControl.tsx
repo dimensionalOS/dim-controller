@@ -209,8 +209,8 @@ function RecordOptions({ app, error, onClose }: { app: ViewerApp; error: string 
                 </Alert>
             )}
             {!status.unavailable && !all.length && (
-                <Alert title="Nothing to record yet" data-testid="onboard-nothing-to-record" actions={<Button size="sm" onClick={() => openApp("launcher")}>Open the Launcher</Button>}>
-                    Launch a blueprint (or a replay) and its topics show up here to record.
+                <Alert title="Nothing to record yet" data-testid="onboard-nothing-to-record">
+                    Run a blueprint (or a replay) and its topics show up here to record.
                 </Alert>
             )}
             {active && (

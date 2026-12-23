@@ -1162,7 +1162,7 @@ Rebuild: `cd frontend && deno task build` (the page is a second Vite entry, buil
 | network | the Network modal (tiles, charts, bandwidth consumers, render stats) |
 | gamepad | the gamepad remapping modal |
 | menu | the 3D view's right-click menu |
-| onboarding | the first-run message (no blueprint running) over an empty main view |
+| onboarding | the one-line notice (no blueprint running) over an empty main view |
 
 Not covered (they need hardware or a state the stand-in bus doesn't make): the arm and manipulation panels (the robot
 type is fixed to wheeled), the glass-to-glass window, the Steam Deck banner, the boot shell, the halt banner.

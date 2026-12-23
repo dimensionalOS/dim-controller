@@ -31,7 +31,7 @@ import { SceneMenu } from "./ui/SceneMenu.tsx"
 import { ScenePanel } from "./ui/ScenePanel.tsx"
 import { SnapshotGallery } from "./ui/SnapshotGallery.tsx"
 import { InfoPanels } from "./ui/InfoPanels.tsx"
-import { EmptyLayer, useOnboarding } from "./ui/Onboarding.tsx"
+import { StageNotice, useOnboarding } from "./ui/Onboarding.tsx"
 import { Overlays } from "./ui/Overlays.tsx"
 import { rectStyle, useWorkspace, type WorkspaceApi, WorkspaceContext, WorkspaceSurface } from "./ui/Workspace.tsx"
 import { cameraId, FIXED_PANELS, plotId } from "./ui/workspace.ts"
@@ -144,7 +144,7 @@ function EmptyStage({ mobile, noPanels }: { mobile: boolean; noPanels: boolean }
     )
 }
 
-/** The dock (desktop) or the sticks (phone), and, until there's something to drive, the first-run message over the main view. */
+/** The dock (desktop) or the sticks (phone), and, until there's something to drive, a one-line notice over the main view. */
 function Driving({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     const onboarding = useOnboarding(app)
     const isArm = useStore(app.robot).type === "arm"
@@ -155,7 +155,7 @@ function Driving({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
                 : <><TopBar app={app} api={api} /><KeyOverlay app={app} stage={api.layout.stage} /></>}
             {onboarding.message && (
                 <div className="stage-message" style={rectStyle(api.layout.stage)}>
-                    <EmptyLayer {...onboarding.message} />
+                    <StageNotice {...onboarding.message} />
                 </div>
             )}
         </>

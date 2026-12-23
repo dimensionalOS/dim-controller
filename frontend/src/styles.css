@@ -223,7 +223,12 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 .ws-empty-note { text-align: center; max-width: 360px; padding: 16px; color: var(--dimos-desktop--primary--fg--muted); }
 .ws-empty-note p { margin: 4px 0; }
 .stage-message { position: absolute; z-index: 8; pointer-events: none; }
-.stage-message > .dr-empty--layer { inset: 0; }
+/* the one-line notice (ui/Onboarding.tsx): a small pill at the top of the main view */
+.stage-message > .stage-notice { position: absolute; top: calc(10px + var(--side-top)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 120px); box-sizing: border-box;
+    padding: 3px 10px; border-radius: 999px; font: 500 11.5px var(--dimos-desktop--font--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    color: var(--dimos-desktop--primary--fg--muted); background: var(--dimos-desktop--overlay--card); border: 1px solid var(--dimos-desktop--line--normal); backdrop-filter: var(--dimos-desktop--effect--blur); }
+.stage-message > .stage-notice.warn { color: var(--dimos-desktop--primary--fg--warn); border-color: var(--dimos-desktop--line--warn); }
+.stage-message > .stage-notice.busy { animation: blink 2s ease-in-out infinite; }
 /* a phone: the rails are drawers over the main view */
 .mobile .lv-panel:not(.zone-stage) { z-index: 21; }
 /* the workspace makes no layer of its own on a phone: the thumb sticks (z 7) lie over the main view and the drawer's
@@ -1358,8 +1363,6 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 /* Settings: the keyboard shortcuts, first and full width */
 .keyboard-shortcuts-button { display: flex; align-items: center; gap: 8px; width: 100%; justify-content: flex-start; margin: 4px 0 8px; }
 .keyboard-shortcuts-button .lv-kbd { margin-left: auto; }
-/* the first-run notice over the main view says it instead */
-.app:has(.stage-message) .zone-stage .drive-hint { visibility: hidden; }
 
 /* ── Settings (ui/SettingsPanel.tsx, ui/SettingsGroup.tsx): grouped like a phone's settings: a quiet heading, rows in one
    rounded card (label left, control right, hairlines between), a note under the card; folded groups open under a title ── */

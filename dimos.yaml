@@ -35,7 +35,7 @@ uses:
             - GET /recordings/{id}/file: downloads a recording from Desktop's shared folder, for the recorder panel
             - DELETE /recordings/{id}: deletes a recording from Desktop's shared folder, for the recorder panel
             - GET /settings: Desktop's default robot (ui.default_robot), for the auto robot type
-            - GET /info/apps: dim-app's appInstalled (listApps), whether the Launcher and Recordings are there to point at
+            - GET /info/apps: dim-app's appInstalled (listApps), whether Recordings is there to point at
             - POST /ui/notifications: dim-app's notify (battery low)
             - GET /info/apps/{pkg}/icon: the app's icon on its notifications (battery low)
             - GET /management/gateways/zenoh: dim-app's getZenoh, where the zenoh-gateway and this app's namespace are
