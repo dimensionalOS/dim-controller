@@ -87,7 +87,8 @@ export class DriveCore {
         this.connection.status.subscribe(() => this.#updateDriveCandidates())
         this.connection.followRun(() => this.runs.state.get())
         this.connection.start()
-        // the robots are asked for now, alongside what runs (not once it's known: a round trip later), and again when what runs changes
+        // the robots are asked for now, alongside what runs (not once it's known: a round trip later), and again when what runs
+        // changes after that first answer (the robots' first answer is from the same moment)
         let running = JSON.stringify(this.runs.state.get().running)
         this.runs.state.subscribe(() => {
             this.#updateDriveCandidates()
@@ -95,7 +96,9 @@ export class DriveCore {
             const now = JSON.stringify(this.runs.state.get().running)
             if (now !== running) {
                 running = now
-                this.#loadRobots()
+                if (this.runs.answers > 1) {
+                    this.#loadRobots()
+                }
             }
         })
         this.#loadRobots()
