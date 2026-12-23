@@ -2,6 +2,7 @@
 // to (dimos's named locations, when it has them), the palette and Settings sit over the main view's top corners, and the problem and gamepad chips between them. A phone
 // shows one panel at a time (no layout): the list switches between one of each kind, and to any camera stream. On a
 // portrait phone the list sits between the thumb sticks as a wheel: a tap opens it, a drag up or down flicks through it.
+import { later } from "./later.tsx"
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
@@ -18,10 +19,11 @@ import { phonePanel } from "./workspace.ts"
 import { kindOf, PANEL_KINDS, type PanelKind } from "./panelCatalog.ts"
 import { addCameraPanel, cameraLayout, cameraPanels, showCameraTopic } from "./CameraPanels.tsx"
 import { cameraTabs } from "../core/cameraChoice.ts"
-import { addPlot } from "./PlotPanel.tsx"
+import { addPlot } from "./plots.ts"
 import { Store, useStore } from "../core/store.ts"
 import { usePhoneLandscape } from "./useMobile.ts"
-import { SettingsPanel } from "./SettingsPanel.tsx"
+
+const SettingsPanel = later(() => import("./SettingsPanel.tsx").then((module) => module.SettingsPanel))
 import { layoutEditing } from "./phoneLayout.ts"
 
 /** Where a portrait phone's panel list goes instead of the corner: the column between the thumb sticks (ui/DriveHud.tsx sets it while it's shown). */

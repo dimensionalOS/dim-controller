@@ -2,6 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<script>
+    // what the page waits for before it starts (src/main.tsx), asked for now rather than once its JS is here (src/core/earlyFetch.ts),
+    // and before any stylesheet, which a script after it would wait for
+    window.__earlyFetches = {}
+    for (const path of ["api/settings", "../../gateways/dimos/active"]) {
+        const url = new URL(path, location.href).href
+        window.__earlyFetches[url] = fetch(url).catch(() => null)
+    }
+</script>
 <!-- dim-app first-paint (the block dim-app's vendor.js copies into an app's index.html <head>): Desktop's theme
      (/theme.css, every theme's variables) and this browser's theme before any CSS or JS loads, so the app's first frame
      is already in Desktop's look; off Desktop, Portal's page color. The pick is localStorage "dimos.theme", else the

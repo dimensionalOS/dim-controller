@@ -1,6 +1,7 @@
 // A tiny observable value: the core (no React) writes it, the UI reads it with useStore (dimos-react's 3D stores, e.g.
 // viewer.stats, have the same shape).
 import { useSyncExternalStore } from "react"
+import { earlyFetch } from "./earlyFetch.ts"
 
 export class Store<T extends object> {
     #value: T
@@ -46,7 +47,7 @@ function settingsUrl(): string {
 /** Fetches every setting; call (and await) once before the app reads its settings. */
 export async function loadSettings(): Promise<void> {
     try {
-        const response = await fetch(settingsUrl())
+        const response = await earlyFetch(settingsUrl())
         if (response.ok) {
             loaded = await response.json()
             for (const [key, value] of Object.entries(loaded)) {

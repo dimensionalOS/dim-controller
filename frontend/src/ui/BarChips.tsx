@@ -10,9 +10,9 @@ import { useEffect, useRef, useState } from "react"
 import { gamepadChip, leaseChip, LINK_REDRAW_MS, LINK_SAMPLE_MS, linkChip, navChip, smoothed } from "./barStatus.ts"
 import { Modal } from "dimos-react"
 import { Icon } from "./icons.tsx"
-import { NetworkPanel } from "./NetworkPanel.tsx"
+import { later } from "./later.tsx"
 import { GamepadModal } from "./GamepadModal.tsx"
-import { glassWindow } from "./GlassToGlass.tsx"
+import { glassWindow } from "./glassWindow.ts"
 import { gamepadStatus } from "./useGamepad.ts"
 import type { WorkspaceApi } from "./Workspace.tsx"
 import { batteryChips, batteryReadings } from "../core/batteryFeed.ts"
@@ -20,6 +20,8 @@ import { slowestVideo, type VideoLatency } from "../core/videoLatency.ts"
 import { maxLatencyOf } from "../core/linkWatch.ts"
 import { navStatus } from "../core/navStatusFeed.ts"
 import { logFeed, unseenProblems } from "../core/logFeed.ts"
+
+const NetworkPanel = later(() => import("./NetworkPanel.tsx").then((module) => module.NetworkPanel))
 import { floatBoxFor, locate } from "./workspace.ts"
 
 /** The robot's batteries (a chip per BatteryState stream, by its name; core/batteryFeed.ts), Go2-app style: the outline filled to the charge, a bolt while charging. */

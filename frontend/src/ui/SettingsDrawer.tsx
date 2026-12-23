@@ -3,38 +3,20 @@
 // settings list. A click on a thumbnail, or a drag of it, shows the places it can go as outlined, named zones: each
 // panel on screen split in half (or the empty main view); a click on a zone, or a drop on one, opens it there.
 // Escape, or a click outside the zones, puts it back. Desktop only (a phone keeps its own panel list).
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useState } from "react"
+import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react"
 import type { ViewerApp } from "../core/app.ts"
-import { Store, useStore } from "../core/store.ts"
+import { useStore } from "../core/store.ts"
 import { Button } from "dimos-react"
 import { Icon } from "./icons.tsx"
 import { rectStyle, type WorkspaceApi } from "./Workspace.tsx"
 import { SettingsPanel } from "./SettingsPanel.tsx"
-import { addCameraPanel, cameraLayout, cameraPanels } from "./CameraPanels.tsx"
-import { addPlot, plotLayout, plotsOf } from "./PlotPanel.tsx"
-import { kindOf, PANEL_KINDS, type PanelKind, type Shown, unshownStreams } from "./panelCatalog.ts"
+import { addCameraPanel } from "./CameraPanels.tsx"
+import { addPlot } from "./plots.ts"
+import { closeDrawer, openSettingsDrawer, settingsDrawer, useShown } from "./settingsDrawerState.ts"
+import { PANEL_KINDS, type PanelKind, unshownStreams } from "./panelCatalog.ts"
 import { homeOf, type Rect, splitZones, type SplitZone } from "./workspace.ts"
 import { panelTitle } from "./commands.ts"
 import { DRAG_SLOP } from "./panelDrag.ts"
-
-/** the drawer's state: open, or a kind being placed (picked by a click, or dragged with the pointer at `pointer`) */
-export const settingsDrawer = new Store<{ open: boolean; placing: PanelKind | null; pointer: { x: number; y: number } | null }>({ open: false, placing: null, pointer: null })
-
-export const openSettingsDrawer = () => settingsDrawer.set({ open: true, placing: null, pointer: null })
-const closeDrawer = () => settingsDrawer.set({ open: false, placing: null, pointer: null })
-
-/** What the open panels show (the thumbnails' and the Settings button's counts). */
-export function useShown(api: WorkspaceApi): Shown {
-    const cameras = cameraPanels(useStore(cameraLayout))
-    const plots = plotsOf(useStore(plotLayout))
-    const placed = Object.keys(api.layout.slots)
-    const key = placed.join("|")
-    return useMemo(() => ({
-        open: new Set(placed.map(kindOf).filter((kind): kind is PanelKind => kind !== null)),
-        cameraKeys: new Set(cameras.filter((panel) => placed.includes(`camera:${panel.id}`)).map((panel) => panel.key)),
-        plottedKeys: new Set(plots.filter((plot) => placed.includes(`plot:${plot.id}`)).flatMap((plot) => plot.series.map((series) => series.key))),
-    }), [key, cameras, plots])
-}
 
 /** a zone's name: "Main view", or the panel it splits and which half ("Left of Camera", "Below 2D Map") */
 const zoneName = (zone: SplitZone) => zone.of ? `${zone.title} ${panelTitle(zone.of)}` : zone.title

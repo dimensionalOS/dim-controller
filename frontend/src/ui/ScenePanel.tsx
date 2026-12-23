@@ -7,6 +7,7 @@
 // bandwidth; expanded, they subscribe again. Follow sits over its corner, and in the dock while it's the main view.
 // View-only: nothing here moves the robot. The element the viewer draws into (`host`) is never remounted, wherever the
 // panel goes.
+import { later } from "./later.tsx"
 import { type RefObject, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
@@ -30,13 +31,15 @@ import { useDockActions } from "./dockActions.ts"
 import { Unavailable } from "./Unavailable.tsx"
 import { GroupTitle, LayerList, PlacementField, Row, useCollapsedGroups } from "./LayersPanel.tsx"
 import { FILTER_OVER, matchesQuery } from "../core/topicFilter.ts"
-import { ManipActions, ManipPanel } from "./ManipPanel.tsx"
-import { ArmPanel } from "./ArmPanel.tsx"
-import { JointSection } from "./JointControl.tsx"
 import { armsPanelShown } from "./ArmsPanel.tsx"
 import { jointControlState } from "../core/jointControl.ts"
-import { SceneSettings } from "./SettingsPanel.tsx"
 import { SnapshotTools } from "./SnapshotGallery.tsx"
+
+const ManipActions = later(() => import("./ManipPanel.tsx").then((module) => module.ManipActions))
+const ManipPanel = later(() => import("./ManipPanel.tsx").then((module) => module.ManipPanel))
+const ArmPanel = later(() => import("./ArmPanel.tsx").then((module) => module.ArmPanel))
+const JointSection = later(() => import("./JointControl.tsx").then((module) => module.JointSection))
+const SceneSettings = later(() => import("./SettingsPanel.tsx").then((module) => module.SceneSettings))
 import { saveSnapshot, snapshot3d } from "../core/snapshots.ts"
 
 

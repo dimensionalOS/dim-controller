@@ -14,6 +14,7 @@
 // Pure parts: test/namespace.test.ts.
 import { Store } from "./store.ts"
 import { parseKey, type Topic } from "./transport.ts"
+import { earlyFetch } from "./earlyFetch.ts"
 import { readLocal, writeLocal } from "./videoQuality.ts"
 
 const STORAGE_KEY = "lv.namespace"
@@ -97,7 +98,7 @@ export const startingDomain = (last: string, runningRunId: string | null, lastRu
 /** the running run from Desktop's dimos gateway (/active): runId null when none runs or there's no Desktop to ask */
 export async function runningRun(url: URL): Promise<RunningRun> {
     try {
-        const response = await fetch(url)
+        const response = await earlyFetch(url)
         const active = response.ok ? await response.json() : null
         return { runId: active?.running && typeof active.runId === "string" && active.runId ? active.runId : null, domain: saidDomain(active) }
     } catch {

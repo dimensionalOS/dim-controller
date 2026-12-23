@@ -42,6 +42,11 @@ many have `kind:n` ids (`camera:2`, `plot:1`) and their own list store. For a ne
    `Panel` places itself from the workspace by its `id`; don't position it yourself. `settings` is the header cog's
    popover. `keepMounted` keeps a heavy body (a canvas) alive while closed.
 5. **Render it** in `App.tsx` next to the others, inside `<ContainCrash what="Battery">` so a crash only blanks that panel.
+   A panel that isn't one of the first things needed (anything but the drive controls, the cameras, the 3D view and
+   the RPC buttons) loads after the first paint, from its own chunk: `const BatteryPanel = later(() =>
+   import("./ui/BatteryPanel.tsx").then((module) => module.BatteryPanel))` (`ui/later.tsx`). Keep what other files
+   import from it (its stores, `addX()`) in a small module of its own (as `ui/plots.ts` is for `ui/PlotPanel.tsx`): a
+   static import of the panel's file anywhere puts it back in the page's chunk.
 6. **Tests**: `test/workspace.test.ts` and `test/panelCatalog.test.ts` list the fixed panels in places; run them.
 
 A panel that can be many (like cameras or plots) also needs its list in a `persistentStore` (see `ui/PlotPanel.tsx`:
@@ -87,6 +92,15 @@ The `/` palette's commands are built in `ui/useCommands.ts` (`{ id, label, group
 are `ui/PhoneCorners.tsx`, its sticks `ui/DriveHud.tsx`. Desktop has rails, floating panels and the bottom bar
 (`ui/TopBar.tsx`). Check both widths. Some phone browsers are old (Chrome 108: no CSS `color-mix()`), so give a plain
 colour before any `color-mix` line.
+
+## Load time
+
+The page loads in two steps, each one chunk (`tools/startup_chunks.ts`): the boot shell (`src/main.tsx`: the bar's
+STOP, the link, the keys and sticks already drive) and then the full page (`src/FullPage.tsx`: the 3D view, cameras,
+panels). Everything else is `later()` (above) and comes after the first paint. The build writes a `.br` and `.gz` copy
+of each file (`tools/precompress.ts`), which the server sends as they are; hashed `assets/` are cached for good and
+`index.html` is always revalidated (`server/src/main.rs`). index.html asks for the settings and the running run
+itself, before the JS arrives (`core/earlyFetch.ts`).
 
 ## Build, test, try it
 

@@ -4,6 +4,8 @@ import process from "node:process"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import { esmFetch } from "./tools/esm_fetch.ts"
+import { precompress } from "./tools/precompress.ts"
+import { startupChunks } from "./tools/startup_chunks.ts"
 
 // served at /apps/<name>/, so every asset URL is relative; the dev server forwards the gateway and the backend to a
 // running Desktop (DESKTOP_URL, default 7077) and to this app's own server through it
@@ -16,8 +18,8 @@ const dimosReact = Object.fromEntries(Object.entries(imports).filter(([name]) =>
 
 export default defineConfig({
     base: "./",
-    // dimos-react's source is fetched at build (tools/esm_fetch.ts)
-    plugins: [esmFetch(dimosReact), react()],
+    // dimos-react's source is fetched at build (tools/esm_fetch.ts); every text file gets a .br and .gz copy (tools/precompress.ts)
+    plugins: [esmFetch(dimosReact), react(), precompress()],
     server: {
         proxy: {
             // Desktop tells which app a connection is from by its Referer: this page's, as if served at /apps/<name>/
@@ -33,6 +35,10 @@ export default defineConfig({
     build: {
         target: "es2022",
         chunkSizeWarningLimit: 1500,
-        rollupOptions: { input: { index: fileURLToPath(new URL("./index.html", import.meta.url)), "theme-test": fileURLToPath(new URL("./theme-test.html", import.meta.url)) } },
+        rollupOptions: {
+            input: { index: fileURLToPath(new URL("./index.html", import.meta.url)), "theme-test": fileURLToPath(new URL("./theme-test.html", import.meta.url)) },
+            // the boot shell in one chunk, the full page in one more (tools/startup_chunks.ts)
+            output: { manualChunks: startupChunks({ boot: fileURLToPath(new URL("./src/main.tsx", import.meta.url)), page: fileURLToPath(new URL("./src/FullPage.tsx", import.meta.url)) }) },
+        },
     },
 })

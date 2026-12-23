@@ -3,6 +3,7 @@
 // opens the drawer that adds panels (ui/SettingsDrawer.tsx); held drive keys show over the main view's bottom.
 // Every panel has the same frame and the same header actions (ui/Panel.tsx); everything is also in the `/` palette, and `?` lists the keys. On a
 // phone one panel shows at a time and driving is two thumb sticks.
+import { later, loadTheRest } from "./ui/later.tsx"
 import { watchLayoutDrops } from "./core/layoutFiles.ts"
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { ViewerApp } from "./core/app.ts"
@@ -10,16 +11,14 @@ import type { DriveCore } from "./core/driveCore.ts"
 import { Store, useStore } from "./core/store.ts"
 import { TopBar } from "./ui/TopBar.tsx"
 import { KeyOverlay } from "./ui/KeyOverlay.tsx"
-import { openSettingsDrawer, SettingsDrawer } from "./ui/SettingsDrawer.tsx"
+import { openSettingsDrawer } from "./ui/settingsDrawerState.ts"
 import { ActionBar } from "./ui/ActionBar.tsx"
 import { MiniView } from "./ui/MiniView.tsx"
 import { LayoutEditor, PhoneLayoutStyle } from "./ui/LayoutEditor.tsx"
 import { PlacedRpcs } from "./ui/RpcShortcuts.tsx"
-import { GlassWindow } from "./ui/GlassToGlass.tsx"
 import { PhoneCorners } from "./ui/PhoneCorners.tsx"
 import { CameraPanels, cameraLayout, useCameraActions } from "./ui/CameraPanels.tsx"
-import { MapPanel } from "./ui/MapPanel.tsx"
-import { PlotPanels, plotLayout, plotsOf } from "./ui/PlotPanel.tsx"
+import { plotLayout, plotsOf } from "./ui/plots.ts"
 import { DriveHud } from "./ui/DriveHud.tsx"
 import { useKeyboard } from "./ui/useKeyboard.ts"
 import { useArmKeys } from "./ui/useArmKeys.ts"
@@ -27,16 +26,22 @@ import { useGamepad } from "./ui/useGamepad.ts"
 import { SteamDeckBanner } from "./ui/SteamDeckBanner.tsx"
 import { ArmHud } from "./ui/ArmHud.tsx"
 import { useLockedViewport, useMobile } from "./ui/useMobile.ts"
-import { SceneMenu } from "./ui/SceneMenu.tsx"
 import { ScenePanel } from "./ui/ScenePanel.tsx"
 import { SnapshotGallery } from "./ui/SnapshotGallery.tsx"
 import { InfoPanels } from "./ui/InfoPanels.tsx"
 import { StageNotice, useOnboarding } from "./ui/Onboarding.tsx"
-import { Overlays } from "./ui/Overlays.tsx"
 import { rectStyle, useWorkspace, type WorkspaceApi, WorkspaceContext, WorkspaceSurface } from "./ui/Workspace.tsx"
 import { cameraId, FIXED_PANELS, plotId } from "./ui/workspace.ts"
 import type { RunState } from "./core/runs.ts"
 import { openOverlay } from "./ui/overlay.ts"
+
+// each its own chunk (ui/later.tsx): the bar, the sticks, the cameras and the 3D view come first
+const MapPanel = later(() => import("./ui/MapPanel.tsx").then((module) => module.MapPanel))
+const SceneMenu = later(() => import("./ui/SceneMenu.tsx").then((module) => module.SceneMenu))
+const Overlays = later(() => import("./ui/Overlays.tsx").then((module) => module.Overlays))
+const GlassWindow = later(() => import("./ui/GlassToGlass.tsx").then((module) => module.GlassWindow))
+const PlotPanels = later(() => import("./ui/PlotPanel.tsx").then((module) => module.PlotPanels))
+const SettingsDrawer = later(() => import("./ui/SettingsDrawer.tsx").then((module) => module.SettingsDrawer))
 import { ContainCrash } from "./ui/Unavailable.tsx"
 
 declare global {
@@ -53,6 +58,9 @@ export function App({ core }: { core?: DriveCore }) {
 
     // before the first paint: the page's first frame already has its bar, sticks and panels (an effect would paint a
     // frame without them first, then everything appearing)
+    // after the first paint: the parts that load later (ui/later.tsx), so they're here before they're opened
+    useEffect(loadTheRest, [])
+
     useLayoutEffect(() => {
         const created = new ViewerApp(host.current!, core)
         window.__lv = created

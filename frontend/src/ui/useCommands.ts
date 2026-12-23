@@ -12,7 +12,7 @@ import { openOverlay } from "./overlay.ts"
 import { toggleRecording } from "./RecordControl.tsx"
 import type { WorkspaceApi } from "./Workspace.tsx"
 import { cameraId, isCamera, isPlot, resetArrangement } from "./workspace.ts"
-import { addPlot, removePlot } from "./PlotPanel.tsx"
+import { addPlot, removePlot } from "./plots.ts"
 
 export interface CameraActions {
     addCamera: () => void

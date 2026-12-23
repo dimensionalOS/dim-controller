@@ -14,7 +14,7 @@ import { GoToNamed } from "./GoToNamed.tsx"
 import { ClipThatButton } from "./ClipThat.tsx"
 import { DisengagedBanner } from "./DriveHud.tsx"
 import type { WorkspaceApi } from "./Workspace.tsx"
-import { openSettingsDrawer, settingsDrawer, useShown } from "./SettingsDrawer.tsx"
+import { openSettingsDrawer, settingsDrawer, useShown } from "./settingsDrawerState.ts"
 import { loadUsedKinds, type PanelKind, saveUsedKinds, settingsBadge } from "./panelCatalog.ts"
 
 export function TopBar({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {

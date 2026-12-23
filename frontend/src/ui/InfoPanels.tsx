@@ -1,11 +1,13 @@
 // The panels that are lists and forms: Settings, TF and Logs (joint control is in the 3D view), each in the shared frame (ui/Panel.tsx), its
 // body scrolling inside it.
+import { later } from "./later.tsx"
 import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import { Panel } from "./Panel.tsx"
-import { SettingsPanel } from "./SettingsPanel.tsx"
-import { TfPanel } from "./TfPanel.tsx"
-import { LogsPanel } from "./LogsPanel.tsx"
+
+const SettingsPanel = later(() => import("./SettingsPanel.tsx").then((module) => module.SettingsPanel))
+const TfPanel = later(() => import("./TfPanel.tsx").then((module) => module.TfPanel))
+const LogsPanel = later(() => import("./LogsPanel.tsx").then((module) => module.LogsPanel))
 import { panelTitle } from "./commands.ts"
 
 export function InfoPanels({ app }: { app: ViewerApp }) {

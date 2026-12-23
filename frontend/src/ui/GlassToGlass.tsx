@@ -2,7 +2,8 @@
 // modal closes, so the camera shows): a moving QR code to hold up to a robot camera, and each camera's latency from the
 // code being drawn here to its frame being on this screen. The window drags by its header.
 import { useEffect, useRef, useState } from "react"
-import { Store, useStore } from "../core/store.ts"
+import { useStore } from "../core/store.ts"
+import { glassWindow } from "./glassWindow.ts"
 import { startPointerDrag } from "./panelDrag.ts"
 import { Button } from "dimos-react"
 import { type CameraResult, holdMs, pixelsBlocked, quantile, showCode, watchCameras } from "../core/glassToGlass.ts"
@@ -14,8 +15,6 @@ const CODE_PX = 220
 /** a reading as 4 digit-wide places (figure spaces before it), so the numbers keep one width as they change */
 const ms4 = (value: number) => String(Math.min(9999, Math.round(value))).padStart(4, "\u2007")
 
-/** the test's window: open or not (the Network modal opens it) */
-export const glassWindow = new Store<{ open: boolean }>({ open: false })
 
 /** The test in a window that floats over the view and drags by its header (kept on screen). */
 export function GlassWindow({ app }: { app: ViewerApp }) {

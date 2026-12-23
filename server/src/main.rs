@@ -179,11 +179,17 @@ async fn main() -> Result<()> {
         .router
         .with_state(api)
         // the page's own files only, compressed: its JS is MBs, most of the load time over a robot's Wi-Fi or a phone's
-        // tailnet link (the API's event streams and recording downloads stay as they are)
+        // tailnet link (the API's event streams and recording downloads stay as they are). The build's .br / .gz copies
+        // (frontend/tools/precompress.ts, at the best compression) go out as they are; a file without one is compressed here
         .fallback_service(tower_http::compression::Compression::new(
-            tower_http::services::ServeDir::new(&frontend).fallback(
-                tower_http::services::ServeFile::new(frontend.join("index.html")),
-            ),
+            tower_http::services::ServeDir::new(&frontend)
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(
+                    tower_http::services::ServeFile::new(frontend.join("index.html"))
+                        .precompressed_br()
+                        .precompressed_gzip(),
+                ),
         ))
         .layer(axum::middleware::map_response(revalidate_html));
     // Desktop stops an app server with SIGTERM to its process group

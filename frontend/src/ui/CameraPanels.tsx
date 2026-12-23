@@ -3,6 +3,7 @@
 // main view by default). Its tools: a tab per image topic (a phone's main view: the top bar's view switch instead), a 2D detection overlay, the depth colormap and range, a snapshot and the gallery; a gear
 // over the picture picks latency vs quality. Depth is drawn as a colormap. Collapsed (or off screen: a shut drawer, a
 // rail hidden by focus, a hidden browser tab) it holds no stream and no overlay subscription. As the main view it offers the dock fit / fill, the next camera and quality.
+import { later } from "./later.tsx"
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
@@ -24,7 +25,6 @@ import { Icon } from "./icons.tsx"
 import { popoverPosition } from "./panelDrag.ts"
 import { Panel } from "./Panel.tsx"
 import { DriveHint } from "./KeyOverlay.tsx"
-import { CameraSettings } from "./SettingsPanel.tsx"
 import { useWorkspaceApi } from "./Workspace.tsx"
 import { useDockActions } from "./dockActions.ts"
 import { ContainCrash, Unavailable } from "./Unavailable.tsx"
@@ -33,6 +33,8 @@ import { presetFor, QUALITY_PRESETS, readLocal, type VideoQuality, writeLocal } 
 import { panelTitle } from "./commands.ts"
 import { bandwidthOverrides, setOverride } from "../core/bandwidth.ts"
 import { cameraId, isCamera, workspace } from "./workspace.ts"
+
+const CameraSettings = later(() => import("./SettingsPanel.tsx").then((module) => module.CameraSettings))
 import type { CameraActions } from "./useCommands.ts"
 
 /** a browser that can't read the video back undistorts the camera's JPEGs, this many a second (each is a whole JPEG over the data channel) */

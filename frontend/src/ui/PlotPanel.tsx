@@ -8,25 +8,22 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { ViewerApp } from "../core/app.ts"
-import { persistentStore, useStore } from "../core/store.ts"
+import { useStore } from "../core/store.ts"
 import { parseKey, Priority, type Topic } from "../core/transport.ts"
 import { decode } from "../core/lcm/lcm.ts"
 import {
     decimate,
-    DEFAULT_PLOT,
     formatNumber,
     HISTORY_MAX_S,
     HISTORY_MIN_S,
     logTicks,
     nextColor,
     niceTicks,
-    normalizePlots,
     type PlotConfig,
     plotCsv,
     type PlotSeries,
     plottableTopics,
     readField,
-    SeriesBuffer,
     seriesLabel,
     seriesStats,
     smooth,
@@ -39,59 +36,8 @@ import { popoverPosition } from "./panelDrag.ts"
 import { Panel, useDismiss } from "./Panel.tsx"
 import { useWorkspaceApi } from "./Workspace.tsx"
 import { ContainCrash } from "./Unavailable.tsx"
-import { isPlot, plotId } from "./workspace.ts"
-
-/** the plots (a backend setting, so the agent can see what's plotted) */
-export const plotLayout = persistentStore<{ plots: PlotConfig[] }>("lv.plots", { plots: [] })
-
-export const plotsOf = (layout: { plots?: unknown }) => normalizePlots(layout?.plots)
-
-export function updatePlot(id: number, patch: Partial<PlotConfig>) {
-    plotLayout.update({ plots: plotsOf(plotLayout.get()).map((plot) => plot.id === id ? { ...plot, ...patch } : plot) })
-}
-
-/** A new plot (optionally already showing `keys`' first numbers); its workspace id. */
-/** plots added empty on this page, whose number picker opens once when they first show (not a saved one on every load) */
-const pickOnOpen = new Set<number>()
-
-export function addPlot(series: { key: string; field: string }[] = []): string {
-    const plots = plotsOf(plotLayout.get())
-    const id = Math.max(0, ...plots.map((plot) => plot.id)) + 1
-    const withColors: PlotSeries[] = []
-    for (const one of series) {
-        withColors.push({ id: crypto.randomUUID().slice(0, 8), key: one.key, field: one.field, color: nextColor(withColors) })
-    }
-    if (!withColors.length) {
-        pickOnOpen.add(id)
-    }
-    plotLayout.update({ plots: [...plots, { ...DEFAULT_PLOT, id, series: withColors }] })
-    return plotId(id)
-}
-
-export function removePlot(panelId: string) {
-    if (!isPlot(panelId)) {
-        return
-    }
-    const id = Number(panelId.split(":")[1])
-    plotLayout.update({ plots: plotsOf(plotLayout.get()).filter((plot) => plot.id !== id) })
-    for (const key of [...samples.keys()]) {
-        if (key.startsWith(`${id}:`)) {
-            samples.delete(key)
-        }
-    }
-}
-
-/** every series' samples, by `<plot id>:<series id>`: kept across re-renders, collapses and moves */
-const samples = new Map<string, SeriesBuffer>()
-const bufferFor = (plot: number, series: string) => {
-    const key = `${plot}:${series}`
-    let buffer = samples.get(key)
-    if (!buffer) {
-        buffer = new SeriesBuffer()
-        samples.set(key, buffer)
-    }
-    return buffer
-}
+import { plotId } from "./workspace.ts"
+import { bufferFor, pickOnOpen, plotLayout, plotsOf, removePlot, samples, updatePlot } from "./plots.ts"
 
 export function PlotPanels({ app }: { app: ViewerApp }) {
     const plots = plotsOf(useStore(plotLayout))
