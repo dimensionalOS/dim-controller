@@ -3,11 +3,11 @@
 // (src/three/urdf/usda.ts): everything downstream — the robot model layer, the arm view, IK, mesh loading — never
 // learns which one the robot sent.
 //
-// This module is the one place that touches that parser, because a pinned dimos-react older than it has none of its
-// exports: then `usdParser()` is null, nothing asks for `*.usd` at all, a USD reply that turns up anyway is ignored
-// with one line in the console, and a robot's URDF is used exactly as before. Bumping the pin (frontend/deno.json,
-// then `deno task update-hashes` at the repo root) is the whole of turning USD on.
-import * as three from "dimos-react/three"
+// This module is the one place that touches that parser: `usdParser()` is it (a test can put another in its place, or
+// none: then nothing asks for `*.usd` at all, a USD reply that turns up anyway is ignored with one line in the console,
+// and a robot's URDF is used exactly as before). Its functions are imported by name, so the bundle keeps only what the
+// page uses of dimos-react/three (a namespace object would keep every export).
+import { isUsda, parseUsda, usdaAssetHashes, usdaMeshUris, usdaSublayers } from "dimos-react/three"
 import type { RobotDescription } from "./robotDescription.ts"
 import { meshLog } from "./meshCache.ts"
 
@@ -41,15 +41,14 @@ export function isUsdName(name: string): boolean {
     return USD_SUFFIXES.some((suffix) => base.endsWith(suffix))
 }
 
-const fromBundle = three as unknown as Partial<UsdParser>
-let parser: UsdParser | null = typeof fromBundle.isUsda === "function" && typeof fromBundle.parseUsda === "function" ? fromBundle as UsdParser : null
+let parser: UsdParser | null = { isUsda, parseUsda, usdaSublayers, usdaMeshUris, usdaAssetHashes }
 
-/** The USD parser this build has, or null when its dimos-react predates it (then nothing asks for USD). */
+/** The USD parser in use, or null when a test took it away (then nothing asks for USD). */
 export function usdParser(): UsdParser | null {
     return parser
 }
 
-/** Puts a parser in place of the bundled one (a test, or a build whose dimos-react has none); null takes USD away. */
+/** Puts a parser in place of the bundled one (a test); null takes USD away. */
 export function installUsdParser(replacement: UsdParser | null): UsdParser | null {
     const previous = parser
     parser = replacement

@@ -6,7 +6,8 @@
 // headless browser (`page.evaluate(() => __dim.sceneReport())`).
 //
 // It only reads. Nothing here changes what is drawn.
-import * as THREE from "three"
+import { Matrix4, Quaternion, Vector3 } from "three"
+import type { Mesh, Object3D } from "three"
 import type { ViewerApp } from "./app.ts"
 import { lastCloudShape, lastPlacedSample } from "../layers/pointcloud.tsx"
 import { tfStampHealth } from "./tfFeed.ts"
@@ -25,14 +26,14 @@ export interface DrawnReport {
 
 /** Meshes that sit on top of each other, which is what z-fighting looks like from the graph. */
 export function coincidentMeshes(
-    scene: THREE.Object3D,
-    owner: (o: THREE.Object3D) => string,
+    scene: Object3D,
+    owner: (o: Object3D) => string,
 ) {
-    const centre = new THREE.Vector3()
+    const centre = new Vector3()
     const buckets = new Map<string, { under: Set<string>; count: number }>()
     scene.updateMatrixWorld()
     scene.traverseVisible((object) => {
-        const mesh = object as THREE.Mesh
+        const mesh = object as Mesh
         if (!mesh.isMesh || !mesh.geometry) {
             return
         }
@@ -75,8 +76,8 @@ export function coincidentMeshes(
 
 /** Installs `globalThis.__dim`. Safe to call more than once. */
 export function installDebugHook(app: ViewerApp) {
-    const named = (object: THREE.Object3D): string => {
-        for (let node: THREE.Object3D | null = object; node; node = node.parent) {
+    const named = (object: Object3D): string => {
+        for (let node: Object3D | null = object; node; node = node.parent) {
             const tag = node.userData.debugOwner as string | undefined
             if (tag) {
                 return tag
@@ -91,7 +92,6 @@ export function installDebugHook(app: ViewerApp) {
         app,
         viewer: app.viewer,
         scene: app.viewer.scene,
-        THREE,
         /**
          * Is the last cloud actually placed at its own stamp, or clamped to "now"?
          *
@@ -127,10 +127,10 @@ export function installDebugHook(app: ViewerApp) {
                     if (!taken || !now) {
                         return { error: "no transform", taken: !!taken, now: !!now }
                     }
-                    const a = new THREE.Quaternion().setFromRotationMatrix(taken)
-                    const b = new THREE.Quaternion().setFromRotationMatrix(now)
-                    const pa = new THREE.Vector3().setFromMatrixPosition(taken)
-                    const pb = new THREE.Vector3().setFromMatrixPosition(now)
+                    const a = new Quaternion().setFromRotationMatrix(taken)
+                    const b = new Quaternion().setFromRotationMatrix(now)
+                    const pa = new Vector3().setFromMatrixPosition(taken)
+                    const pb = new Vector3().setFromMatrixPosition(now)
                     return {
                         degreesApart: Number((2 * Math.acos(Math.min(1, Math.abs(a.dot(b)))) * 180 / Math.PI).toFixed(3)),
                         metresApart: Number(pa.distanceTo(pb).toFixed(4)),
@@ -174,8 +174,8 @@ export function installDebugHook(app: ViewerApp) {
             if (!sample) {
                 return { error: "no placed scan yet" }
             }
-            const matrix = new THREE.Matrix4().fromArray(sample.matrix)
-            const point = new THREE.Vector3()
+            const matrix = new Matrix4().fromArray(sample.matrix)
+            const point = new Vector3()
             const world: number[] = []
             for (let index = 0; index + 2 < sample.points.length; index += 3) {
                 point.set(sample.points[index], sample.points[index + 1], sample.points[index + 2])
@@ -195,7 +195,7 @@ export function installDebugHook(app: ViewerApp) {
             let visibleMeshes = 0
             app.viewer.scene.updateMatrixWorld()
             app.viewer.scene.traverseVisible((object) => {
-                if ((object as THREE.Mesh).isMesh) {
+                if ((object as Mesh).isMesh) {
                     visibleMeshes++
                     const owner = named(object)
                     drawnByLayer[owner] = (drawnByLayer[owner] ?? 0) + 1
