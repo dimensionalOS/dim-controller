@@ -133,8 +133,8 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 .record-topic .topic-type { font: 10px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); }
 .record-topic .max-rate { width: 56px; padding: 2px 4px; font-size: 11px; }
 /* its options open up from the bar (a phone: down from the corner) */
-.record-options { position: fixed; bottom: calc(var(--lv-bar-h) + 8px + var(--dim-inset-bottom)); right: calc(8px + var(--dim-inset-right)); width: 380px; z-index: 45; display: flex; flex-direction: column;
-    max-height: calc(100vh - var(--lv-bar-h) - 24px - var(--dim-inset-bottom)); overflow: auto; padding: 8px 14px 14px; box-shadow: var(--dimos-desktop--effect--shadow-lg); }
+.record-options { position: fixed; bottom: calc(var(--lv-bar-h) + 8px + var(--dim-inset-bottom, 0px)); right: calc(8px + var(--dim-inset-right, 0px)); width: 380px; z-index: 45; display: flex; flex-direction: column;
+    max-height: calc(100vh - var(--lv-bar-h) - 24px - var(--dim-inset-bottom, 0px)); overflow: auto; padding: 8px 14px 14px; box-shadow: var(--dimos-desktop--effect--shadow-lg); }
 .mobile .record-options { bottom: auto; top: calc(56px + var(--side-top)); max-height: calc(100vh - 72px - var(--side-top)); }
 .mobile .record-options { left: calc(8px + var(--side-left)); right: calc(8px + var(--side-right)); width: auto; }
 .mobile .record-extra, .mobile .record-control .record-label:not(.record-pending) { display: none; }
@@ -240,8 +240,8 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 .app.mobile .workspace { z-index: auto; }
 
 /* ── action dock (ui/ActionDock.tsx): drive keys and readout, actions, STOP ── */
-.action-dock { position: absolute; left: 0; right: 0; bottom: var(--dim-inset-bottom); z-index: 30; display: flex; align-items: center; gap: 12px; height: var(--lv-bar-h); box-sizing: border-box;
-    padding: 0 calc(10px + var(--dim-inset-right)) 0 calc(10px + var(--dim-inset-left)); background: var(--lv-bar); backdrop-filter: var(--dimos-desktop--effect--blur); border-top: 1px solid var(--dimos-desktop--line--normal); }
+.action-dock { position: absolute; left: 0; right: 0; bottom: var(--dim-inset-bottom, 0px); z-index: 30; display: flex; align-items: center; gap: 12px; height: var(--lv-bar-h); box-sizing: border-box;
+    padding: 0 calc(10px + var(--dim-inset-right, 0px)) 0 calc(10px + var(--dim-inset-left, 0px)); background: var(--lv-bar); backdrop-filter: var(--dimos-desktop--effect--blur); border-top: 1px solid var(--dimos-desktop--line--normal); }
 .dock-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* focus: the main view runs under the bar, which goes see-through so the view shows behind its controls */
 .app.focused .action-dock { background: transparent; border-top-color: transparent; box-shadow: none; backdrop-filter: none; }
@@ -590,7 +590,7 @@ h3.dr-h3.first { margin-top: 4px; }
 /* ── phone: two thumb zones over the bottom of the main view, STOP between them (ui/Joystick.tsx) ── */
 /* phone: two thumb zones filling the bottom of the screen, STOP between them (ui/Joystick.tsx). The zones take the
    thumb anywhere (the stick centers where it lands); nothing under them scrolls or zooms. */
-.drive-hud.mobile { left: 0; right: 0; bottom: var(--dim-inset-bottom); transform: none; border-radius: 0; padding: 0 0 env(safe-area-inset-bottom);
+.drive-hud.mobile { left: 0; right: 0; bottom: var(--dim-inset-bottom, 0px); transform: none; border-radius: 0; padding: 0 0 env(safe-area-inset-bottom);
     --hud-center: 104px; display: grid; grid-template-columns: 1fr var(--hud-center) 1fr; align-items: stretch; gap: 0; height: min(40vh, 330px);
     background: none; border: 0; box-shadow: none; backdrop-filter: none; pointer-events: none; touch-action: none;
     --stick: clamp(112px, min(33vw, 26vh), 160px); --stick-white: color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 40%, transparent); }
@@ -926,7 +926,7 @@ html.locked-viewport, html.locked-viewport body { touch-action: none; overscroll
 .scene-menu-edit .dr-input { flex: 1; }
 .go-to-named { display: inline-flex; align-items: center; gap: 6px; }
 .go-to-named-empty { font-size: 12px; color: var(--dimos-desktop--primary--fg--muted); padding: 6px 8px; }
-.scene-note { position: fixed; z-index: 30; left: 50%; bottom: calc(24px + var(--dim-inset-bottom)); transform: translateX(-50%); padding: 8px 14px; font-size: 12px; box-shadow: var(--dimos-desktop--effect--shadow-lg); }
+.scene-note { position: fixed; z-index: 30; left: 50%; bottom: calc(24px + var(--dim-inset-bottom, 0px)); transform: translateX(-50%); padding: 8px 14px; font-size: 12px; box-shadow: var(--dimos-desktop--effect--shadow-lg); }
 
 /* robot type (Settings) */
 .robot-type-row { display: flex; align-items: center; gap: 10px; }
