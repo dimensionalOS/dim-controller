@@ -13,14 +13,14 @@ use futures_util::future::join_all;
 use serde_json::{Map, Value};
 use std::path::Path;
 
-/// Desktop paths asked for at once, each by its path relative to the page (as the page asks for it)
-const DESKTOP: [&str; 5] = [
-    "gateways/dimos/active",
+/// Desktop paths asked for at once (what runs is asked for first of all: the running blueprints' modules follow it)
+const DESKTOP: [&str; 4] = [
     "gateways/dimos/info",
     "gateways/dimos/active/modules",
     "gateways/dimos/catalog/robots",
     "gateways/desktop/settings",
 ];
+const ACTIVE: &str = "gateways/dimos/active";
 
 pub async fn index(frontend: &Path, State(api): State<Api>, headers: HeaderMap) -> Response {
     let Ok(html) = tokio::fs::read_to_string(frontend.join("index.html")).await else {
@@ -47,29 +47,29 @@ async fn answers(api: &Api) -> Map<String, Value> {
     if base.is_empty() {
         return answers;
     }
-    let asked = join_all(DESKTOP.map(|path| async move { crate::desktop::get(base, &format!("/{path}")).await })).await;
-    for (path, answer) in DESKTOP.iter().zip(asked) {
-        if let Ok(value) = answer {
-            answers.insert(format!("../../{path}"), value);
+    let get = |path: String| async move { (crate::desktop::get(base, &format!("/{path}")).await.ok(), path) };
+    // what runs, then each running blueprint's modules (frontend/src/core/runs.ts asks for each), alongside the rest
+    let running = async {
+        let (active, _) = get(ACTIVE.to_string()).await;
+        let Some(active) = active else {
+            return Vec::new();
+        };
+        let mut names: Vec<&str> = Vec::new();
+        if active["running"].as_bool() == Some(true) {
+            names.extend(active["blueprint"].as_str());
         }
-    }
-    // the running blueprints' modules (frontend/src/core/runs.ts asks for each), once /active says which
-    let active = answers.get("../../gateways/dimos/active").cloned().unwrap_or_default();
-    let mut running: Vec<&str> = Vec::new();
-    if active["running"].as_bool() == Some(true) {
-        running.extend(active["blueprint"].as_str());
-    }
-    if active["launch"]["phase"].as_str() == Some("running") {
-        running.extend(active["launch"]["blueprint"].as_str());
-    }
-    running.dedup();
-    let paths: Vec<String> = running
-        .iter()
-        .map(|name| format!("gateways/dimos/catalog/blueprints/{}?fields=modules", encode_component(name)))
-        .collect();
-    let asked = join_all(paths.iter().map(|path| async move { crate::desktop::get(base, &format!("/{path}")).await })).await;
-    for (path, answer) in paths.iter().zip(asked) {
-        if let Ok(value) = answer {
+        if active["launch"]["phase"].as_str() == Some("running") {
+            names.extend(active["launch"]["blueprint"].as_str());
+        }
+        names.dedup();
+        let paths = names.iter().map(|name| format!("gateways/dimos/catalog/blueprints/{}?fields=modules", encode_component(name)));
+        let mut asked = join_all(paths.map(get)).await;
+        asked.push((Some(active), ACTIVE.to_string()));
+        asked
+    };
+    let (rest, running) = futures_util::future::join(join_all(DESKTOP.map(|path| get(path.to_string()))), running).await;
+    for (answer, path) in rest.into_iter().chain(running) {
+        if let Some(value) = answer {
             answers.insert(format!("../../{path}"), value);
         }
     }
