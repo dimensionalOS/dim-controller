@@ -3,7 +3,7 @@
 // is hidden. `gamepadStatus` is what the bar's gamepad chip shows. The pad's raw state also goes out as Joy (core/joy.ts)
 // while the page has the focus, its rest once when it loses it.
 import { useEffect } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { GamepadDriver, type GamepadStatus, gamepadSettings, noPad, type PadLike } from "../core/gamepad.ts"
 import { Store } from "../core/store.ts"
 import { padJoy } from "../core/joy.ts"
@@ -31,7 +31,7 @@ function pageHasFocus(): boolean {
 /** how often a connected pad is read (ms; the drive publishes at its own rate) */
 const POLL_MS = 30
 
-export function useGamepad(app: ViewerApp | null) {
+export function useGamepad(app: PageApp | null) {
     useEffect(() => {
         if (!app || typeof navigator === "undefined" || !navigator.getGamepads) {
             return

@@ -7,7 +7,7 @@
 // (lv.plots), so the agent can see what's plotted.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { parseKey, Priority, type Topic } from "../core/transport.ts"
 import { decode } from "../core/lcm/lcm.ts"
@@ -39,12 +39,12 @@ import { ContainCrash } from "./Unavailable.tsx"
 import { plotId } from "./workspace.ts"
 import { bufferFor, pickOnOpen, plotLayout, plotsOf, removePlot, samples, updatePlot } from "./plots.ts"
 
-export function PlotPanels({ app }: { app: ViewerApp }) {
+export function PlotPanels({ app }: { app: PageApp }) {
     const plots = plotsOf(useStore(plotLayout))
     return <>{plots.map((plot) => <ContainCrash key={plot.id} what="Plot"><PlotPanel app={app} plot={plot} /></ContainCrash>)}</>
 }
 
-function PlotPanel({ app, plot }: { app: ViewerApp; plot: PlotConfig }) {
+function PlotPanel({ app, plot }: { app: PageApp; plot: PlotConfig }) {
     const id = plotId(plot.id)
     const api = useWorkspaceApi()
     const slot = api.layout.slots[id]

@@ -3,7 +3,7 @@
 // while a field has the focus); Space still stops, and still types its space.
 import { gamepadBindings } from "../core/gamepad.ts"
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { type Command, filterCommands } from "./commands.ts"
 import { keyBindings } from "./keymap.ts"
@@ -13,7 +13,7 @@ import type { WorkspaceApi } from "./Workspace.tsx"
 import { Button, Card, Heading, Kbd } from "dimos-react"
 import { Icon } from "./icons.tsx"
 
-export function Overlays({ app, api, cameras }: { app: ViewerApp; api: WorkspaceApi; cameras: CameraActions }) {
+export function Overlays({ app, api, cameras }: { app: PageApp; api: WorkspaceApi; cameras: CameraActions }) {
     const { open } = useStore(overlay)
     if (open === "palette") {
         return <Palette app={app} api={api} cameras={cameras} />
@@ -24,7 +24,7 @@ export function Overlays({ app, api, cameras }: { app: ViewerApp; api: Workspace
     return null
 }
 
-function Palette({ app, api, cameras }: { app: ViewerApp; api: WorkspaceApi; cameras: CameraActions }) {
+function Palette({ app, api, cameras }: { app: PageApp; api: WorkspaceApi; cameras: CameraActions }) {
     const commands = useCommands(app, api, cameras)
     const [query, setQuery] = useState("")
     const [selected, setSelected] = useState(0)
@@ -105,7 +105,7 @@ function Palette({ app, api, cameras }: { app: ViewerApp; api: WorkspaceApi; cam
     )
 }
 
-function ShortcutHelp({ app }: { app: ViewerApp }) {
+function ShortcutHelp({ app }: { app: PageApp }) {
     useStore(app.robot)
     const bindings = keyBindings(app.profile)
     const groups = [...new Set(bindings.map((binding) => binding.group))]

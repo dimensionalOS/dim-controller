@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { Button, Card } from "dimos-react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { Icon } from "./icons.tsx"
 import { popoverPosition } from "./panelDrag.ts"
 
-export function GoToNamed({ app, className = "" }: { app: ViewerApp; className?: string }) {
+export function GoToNamed({ app, className = "" }: { app: PageApp; className?: string }) {
     const { locations } = useStore(app.namedLocations.state)
     const [open, setOpen] = useState(false)
     const [problem, setProblem] = useState<string | null>(null)

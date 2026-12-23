@@ -2,6 +2,7 @@
 // jog, the robot type, what runs, the link watch and Reconnect. main.tsx makes it before the rest of the page has loaded,
 // so the keys drive while the 3D view and the panels (core/app.ts, its own chunk) are still on their way; ViewerApp
 // then takes this same one over.
+import { earlyFetch } from "./earlyFetch.ts"
 import { Connection, dimosKey } from "./transport.ts"
 import { zenohKey } from "./cmdvel.ts"
 import { feedBattery } from "./batteryFeed.ts"
@@ -177,7 +178,7 @@ export class DriveCore {
 
     /** robots.json's types (the dimos gateway's catalog/robots) and Desktop's default robot (its settings), again whenever what runs changes. */
     #loadRobots() {
-        const json = (path: string) => fetch(new URL(`../../${path}`, location.href)).then((response) => (response.ok ? response.json() : null)).catch(() => null)
+        const json = (path: string) => earlyFetch(new URL(`../../${path}`, location.href)).then((response) => (response.ok ? response.json() : null)).catch(() => null)
         Promise.all([json("gateways/dimos/catalog/robots"), json("gateways/desktop/settings")])
             .then(([catalog, settings]) => robotsAnswer(catalog, settings))
             .then((answer: RobotsAnswer | null) => {

@@ -8,7 +8,7 @@ import { startPointerDrag } from "./panelDrag.ts"
 import { Button } from "dimos-react"
 import { type CameraResult, holdMs, pixelsBlocked, quantile, showCode, watchCameras } from "../core/glassToGlass.ts"
 import { panelTitle } from "./commands.ts"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 
 const CODE_PX = 220
 
@@ -17,7 +17,7 @@ const ms4 = (value: number) => String(Math.min(9999, Math.round(value))).padStar
 
 
 /** The test in a window that floats over the view and drags by its header (kept on screen). */
-export function GlassWindow({ app }: { app: ViewerApp }) {
+export function GlassWindow({ app }: { app: PageApp }) {
     const { open } = useStore(glassWindow)
     const [at, setAt] = useState({ x: 16, y: 72 })
     const [width, setWidth] = useState(300)
@@ -55,7 +55,7 @@ export function GlassWindow({ app }: { app: ViewerApp }) {
     )
 }
 
-export function GlassToGlass({ app, onClose }: { app: ViewerApp; onClose: () => void }) {
+export function GlassToGlass({ app, onClose }: { app: PageApp; onClose: () => void }) {
     const canvas = useRef<HTMLCanvasElement>(null)
     const [results, setResults] = useState<CameraResult[]>([])
     useEffect(() => {

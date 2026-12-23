@@ -1,6 +1,6 @@
 // The drive keys over the bottom of the main view, only while one is held (no numbers): Shift on the left of
 // Q W E / A S D, the held ones lit. An arm shows its end-effector keys the same way. Desktop only.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { profileAxes } from "../core/gamepad.ts"
 import type { Axis } from "../profile/types.ts"
@@ -8,7 +8,7 @@ import { ArmHud } from "./ArmHud.tsx"
 import type { Rect } from "./workspace.ts"
 import { useWorkspaceApi } from "./Workspace.tsx"
 
-export function KeyOverlay({ app, stage }: { app: ViewerApp; stage: Rect }) {
+export function KeyOverlay({ app, stage }: { app: PageApp; stage: Rect }) {
     const state = useStore(app.drive.state)
     const arm = useStore(app.arm.state)
     useStore(app.robot)
@@ -26,7 +26,7 @@ export function KeyOverlay({ app, stage }: { app: ViewerApp; stage: Rect }) {
 }
 
 /** Shift, then the profile's drive keys in a 3 × 2 grid; `lit` lights the held ones (the empty-view hint draws them unlit). */
-export function DriveKeyGrid({ app, lit }: { app: ViewerApp; lit: boolean }) {
+export function DriveKeyGrid({ app, lit }: { app: PageApp; lit: boolean }) {
     const state = useStore(app.drive.state)
     const keys = app.profile.drive.keys
     const { strafe, vertical } = profileAxes(app.profile)
@@ -53,7 +53,7 @@ export function DriveKeyGrid({ app, lit }: { app: ViewerApp; lit: boolean }) {
 
 /** The controls, taught where there's nothing to look at yet (an empty camera or 3D view): the drive keys with W A S D
  * picked out like arrow keys, a wide Shift "= go fast", and what each does for this format. */
-export function DriveHint({ app, waiting }: { app: ViewerApp; waiting: string }) {
+export function DriveHint({ app, waiting }: { app: PageApp; waiting: string }) {
     useStore(app.robot)
     const { mobile } = useWorkspaceApi()
     // a phone drives with its thumb sticks: no keys to teach

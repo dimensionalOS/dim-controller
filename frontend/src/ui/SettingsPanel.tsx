@@ -1,6 +1,7 @@
 // Settings: driving (the wheeled base's controls, always; no format picker), grouped like a phone's settings
 // (ui/SettingsGroup.tsx): speeds and the keyboard shortcuts, then folded "Advanced" groups. A panel's own settings are
 // on its cog: the 3D view's (SceneSettings), a camera's (CameraSettings), the map's (MapPanel.tsx), a plot's.
+import type { PageApp } from "../core/page.ts"
 import type { ViewerApp } from "../core/app.ts"
 import { useStore } from "../core/store.ts"
 import { profiles } from "../profile/index.ts"
@@ -21,7 +22,7 @@ import { rendering } from "../core/render/rendering.ts"
 import { StylePicker } from "./StylePicker.tsx"
 import { followFrameOptions } from "../core/map2d.ts"
 import { useTfFrames } from "./useTfFrames.ts"
-import { CamerasIn3dToggle } from "./ScenePanel.tsx"
+import { CamerasIn3dToggle } from "./SceneLive.tsx"
 import { CUBE_SHADES } from "dimos-react/three"
 import type { CubeShade, PointStyle } from "../core/render/rendering.ts"
 import { MESH_STYLES, type MeshStyle } from "../core/render/meshStyle.ts"
@@ -31,7 +32,7 @@ import { RESUBSCRIBE_MS, STALL_MS } from "../core/video.ts"
 import { MESH_RETRY_MS } from "../core/urdfSource.ts"
 import { activeNamespace, chooseNamespace } from "../core/namespace.ts"
 
-export function SettingsPanel({ app }: { app: ViewerApp }) {
+export function SettingsPanel({ app }: { app: PageApp }) {
     const robot = useStore(app.robot)
     const api = useWorkspaceApi()
     return (
@@ -76,7 +77,7 @@ export function SettingsPanel({ app }: { app: ViewerApp }) {
  * Which robot this page views and drives when a blueprint runs several (each its own namespace: core/namespace.ts):
  * only while there's a namespace on the bus or one is picked. Picking reloads this page under it.
  */
-function NamespaceGroup({ app }: { app: ViewerApp }) {
+function NamespaceGroup({ app }: { app: PageApp }) {
     const { namespaces } = useStore(app.connection.status)
     const active = activeNamespace()
     if (!namespaces.length && !active) {
@@ -146,7 +147,7 @@ export function SceneSettings({ app }: { app: ViewerApp }) {
 }
 
 /** A camera panel's cog: how long a hidden tab keeps its cameras, when one says it's slow and when it reconnects. */
-export function CameraSettings({ app }: { app: ViewerApp }) {
+export function CameraSettings({ app }: { app: PageApp }) {
     const view = useStore(app.settings)
     return (
         <div className="settings-panel camera-settings">
@@ -165,7 +166,7 @@ export function CameraSettings({ app }: { app: ViewerApp }) {
 }
 
 /** Settings → Advanced → Robot model: how often a mesh that hasn't landed is asked for again (they come unreliably) */
-function RobotModelFields({ app }: { app: ViewerApp }) {
+function RobotModelFields({ app }: { app: PageApp }) {
     const view = useStore(app.settings)
     return (
         <Field inline className="set-row" label="Re-ask missing meshes" title="the robot's meshes come unreliably: one the URDF names that hasn't landed is asked for again this often (a big mesh on a slow link needs longer than it takes to arrive, or it keeps restarting)">

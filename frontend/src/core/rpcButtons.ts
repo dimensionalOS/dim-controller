@@ -1,7 +1,9 @@
 // The running blueprint's zero-argument RPCs as action bar buttons: Desktop's GET /gateways/dimos/active/modules (each
 // instance's RPCs, params from the gateway's last scan), read again whenever what's running changes (core/runs.ts), and
 // a click is the gateway's POST /gateways/dimos/active/modules/{id}/rpcs/{name} (RPCs only go through the dimos gateway).
+// Until the first answer they're the ones this browser saw last.
 import { Store } from "./store.ts"
+import { earlyFetch, lastKnown, remember } from "./earlyFetch.ts"
 import type { RunResult } from "./actionButtons.ts"
 import type { RunWatch } from "./runs.ts"
 
@@ -19,7 +21,8 @@ type LiveModule = { id: string; namespace?: string | null; rpcs?: { name: string
 /** what it returns, as the order the bar lists it in: nothing, then a bool, then anything else (or not annotated) */
 const returnRank = (returnType: string | null | undefined) => returnType === "None" ? 0 : returnType === "bool" ? 1 : 2
 
-export const rpcButtons = new Store<{ buttons: RpcButton[] }>({ buttons: [] })
+export const rpcButtons = new Store<{ buttons: RpcButton[] }>(lastKnown("rpcButtons") ?? { buttons: [] })
+rpcButtons.subscribe(() => remember("rpcButtons", rpcButtons.get()))
 
 const gatewayUrl = (path: string) => new URL(`../../gateways/dimos/${path}`, location.href)
 
@@ -54,7 +57,7 @@ export function zeroArgRpcs(modules: LiveModule[]): RpcButton[] {
 
 async function load() {
     try {
-        const response = await fetch(gatewayUrl("active/modules"))
+        const response = await earlyFetch(gatewayUrl("active/modules"))
         const body = response.ok ? await response.json() : {}
         rpcButtons.set({ buttons: zeroArgRpcs(body.modules ?? []) })
     } catch {

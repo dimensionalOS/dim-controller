@@ -5,7 +5,7 @@
 // (core/bandwidth.ts), applied under every subscription by core/transport.ts.
 // History is kept from page load (core/netHistory.ts, sampled by core/transport.ts), so opening it shows the recent past.
 // Every region has a fixed size and hovering only moves an overlay, so nothing reflows under the pointer.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { Fragment, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { assignSlots, averageOf, breakdown, CONTROL, HEARTBEAT, type NetSample, nearestIndex, netSummary, niceCeil, OTHER, RESENT, RTP_HEADERS, stackOf, type StreamShare, streamTable } from "../core/netHistory.ts"
 import { useStore } from "../core/store.ts"
@@ -399,7 +399,8 @@ function WifiBars({ dbm }: { dbm: number }) {
     )
 }
 
-export function NetworkPanel({ app, onGlass }: { app: ViewerApp; onGlass: () => void }) {
+export function NetworkPanel({ app, onGlass }: { app: PageApp; onGlass: () => void }) {
+    const view3d = useStore(app.view3d).app
     const host = useHostNetwork()
     const history = app.connection.network
     const connection = useStore(app.connection.status)
@@ -517,7 +518,7 @@ export function NetworkPanel({ app, onGlass }: { app: ViewerApp; onGlass: () => 
             <ConsumersTable table={table} slots={slots} consumers={consumers} drops={drops} latency={latencyOf} />
             <section className="net-table net-render-section">
                 <h4>Render <span className="dim">· this browser's viewer</span></h4>
-                <RenderStats app={app} />
+                {view3d ? <RenderStats app={view3d} /> : <p className="hint">the 3D view is still loading</p>}
             </section>
             <details className="net-about">
                 <summary>About these numbers</summary>

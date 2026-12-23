@@ -1,7 +1,8 @@
 // The action bar's buttons (server/src/action_buttons.rs): this machine's, each a label and a shell command a click
 // runs. Agents add them (POST api/action_buttons); the bar's edit mode adds and removes them. Every open page follows
-// the backend's `action_buttons` events (core/agent.ts).
+// the backend's `action_buttons` events (core/pageEvents.ts). Until the first answer they're the ones this browser saw last.
 import { Store } from "./store.ts"
+import { earlyFetch, lastKnown, remember } from "./earlyFetch.ts"
 
 export interface ActionButton {
     id: string
@@ -18,7 +19,8 @@ export interface RunResult {
     error?: string
 }
 
-export const actionButtons = new Store<{ buttons: ActionButton[] }>({ buttons: [] })
+export const actionButtons = new Store<{ buttons: ActionButton[] }>(lastKnown("actionButtons") ?? { buttons: [] })
+actionButtons.subscribe(() => remember("actionButtons", actionButtons.get()))
 
 const url = (path: string) => new URL(path, location.href).href
 
@@ -32,7 +34,11 @@ async function call(method: string, path: string, body?: unknown) {
 }
 
 export async function loadActionButtons() {
-    const { buttons } = await call("GET", "api/action_buttons")
+    const response = await earlyFetch(url("api/action_buttons"))
+    if (!response.ok) {
+        throw new Error(`${response.status}`)
+    }
+    const { buttons } = await response.json()
     actionButtons.set({ buttons: buttons ?? [] })
 }
 

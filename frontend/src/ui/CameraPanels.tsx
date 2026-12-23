@@ -6,20 +6,21 @@
 import { later } from "./later.tsx"
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { persistentStore, useStore } from "../core/store.ts"
 import { parseKey, type Topic } from "../core/transport.ts"
 import { toWire } from "../core/namespace.ts"
 import { type DepthImage, isDepthTopic, pageVisibility, panelStreams, RESUBSCRIBE_MS, STALL_MS } from "../core/video.ts"
 import { cameraTabs, isImage, pickDefault as pickPreferred, retargetPanels } from "../core/cameraChoice.ts"
-import { overlayTypeFor } from "../core/layers/registry.ts"
+import { overlaysRegistered, overlayTypeFor } from "../core/layers/registry.ts"
 import { decode } from "../core/lcm/lcm.ts"
-import { DEFAULT_DEPTH_LOOK, DEPTH_COLORMAPS, DepthCanvas, type DepthLook } from "../core/render/depth.ts"
+import type { DepthCanvas } from "../core/render/depth.ts"
+import { DEFAULT_DEPTH_LOOK, DEPTH_COLORMAPS, type DepthLook } from "../core/render/depthLook.ts"
 import { canvasToPng, composeSnapshot, saveCameraSnapshot, saveSnapshot } from "../core/snapshots.ts"
 import { hasJpegFrames, jpegFrames, videoReadable } from "../core/jpegFrames.ts"
 import { SnapshotTools } from "./SnapshotGallery.tsx"
-import { UndistortCanvas, undistortInfoFor } from "../core/render/undistort.ts"
-import { type CameraModel, cameraModel } from "dimos-react/three"
+import { undistortInfoFor } from "../core/render/undistortInfo.ts"
+import type { CameraModel } from "dimos-react/three"
 import { Button, Card, NumberInput, Select } from "dimos-react"
 import { Icon } from "./icons.tsx"
 import { popoverPosition } from "./panelDrag.ts"
@@ -104,7 +105,7 @@ export function removeCameraPanel(panelId: string) {
 }
 
 /** Adding a camera panel, pointing the main one at a topic (or a new panel's, with none), and removing one. */
-export function useCameraActions(app: ViewerApp | null): CameraActions {
+export function useCameraActions(app: PageApp | null): CameraActions {
     return {
         addCamera: () => addCameraPanel(app?.connection.status.get().topics ?? [], app?.profile.cameras.preferred ?? []),
         showTopic: (key: string) => {
@@ -127,7 +128,7 @@ export function useCameraActions(app: ViewerApp | null): CameraActions {
     }
 }
 
-export function CameraPanels({ app }: { app: ViewerApp }) {
+export function CameraPanels({ app }: { app: PageApp }) {
     const layout = useStore(cameraLayout)
     const panels = cameraPanels(layout)
     const { topics } = useStore(app.connection.status)
@@ -173,7 +174,7 @@ export function CameraPanels({ app }: { app: ViewerApp }) {
 const SETTLE_MS = 3000
 
 function CameraPanel({ app, panel, topics, onChange }: {
-    app: ViewerApp
+    app: PageApp
     panel: PanelState
     topics: Topic[]
     onChange: (patch: Partial<PanelState>) => void
@@ -182,6 +183,8 @@ function CameraPanel({ app, panel, topics, onChange }: {
     const video = useRef<HTMLVideoElement>(null)
     const depthHost = useRef<HTMLDivElement>(null)
     const depthRenderer = useRef<DepthCanvas | null>(null)
+    // the depth drawing (WebGL2, core/render/depth.ts) is loaded when the panel first shows a depth image, not with the page
+    const [depthDrawing, setDepthDrawing] = useState<typeof import("../core/render/depth.ts") | null>(null)
     const [depthError, setDepthError] = useState<string | null>(null)
     const depthLook = panel.depth ?? DEFAULT_DEPTH_LOOK
     const lookRef = useRef(depthLook)
@@ -228,6 +231,9 @@ function CameraPanel({ app, panel, topics, onChange }: {
         if (!topic || !open) {
             return
         }
+        if (depth && !depthDrawing) {
+            return
+        }
         const source = app.video.acquire(topic)
         let noWebGL = false
         const unsubscribe = depth
@@ -237,7 +243,7 @@ function CameraPanel({ app, panel, topics, onChange }: {
                 if (image && depthHost.current && !noWebGL) {
                     if (!depthRenderer.current) {
                         try {
-                            depthRenderer.current = new DepthCanvas()
+                            depthRenderer.current = new depthDrawing!.DepthCanvas()
                         } catch (error) {
                             console.warn("depth view: WebGL2 unavailable", error)
                             noWebGL = true
@@ -342,9 +348,15 @@ function CameraPanel({ app, panel, topics, onChange }: {
                 element.cancelVideoFrameCallback(frameCallback)
             }
         }
-    }, [app, topic?.key, open, depth])
+    }, [app, topic?.key, open, depth, depthDrawing])
+    useEffect(() => {
+        if (depth && open && !depthDrawing) {
+            import("../core/render/depth.ts").then(setDepthDrawing)
+        }
+    }, [depth, open])
 
-    // the overlay (latest message, redrawn as it arrives)
+    // the overlay (latest message, redrawn as it arrives); its drawing comes with the 3D view's layer types (src/scene.ts)
+    const overlayTypes = useStore(overlaysRegistered).count
     useEffect(() => {
         const overlayTopic = topics.find((other) => other.key === panel.overlay)
         const type = overlayTopic && overlayTypeFor(overlayTopic.type)
@@ -367,7 +379,7 @@ function CameraPanel({ app, panel, topics, onChange }: {
                 // a message the overlay can't read: leave it blank
             }
         })
-    }, [app, panel.overlay, topics.length, size.width, size.height, open])
+    }, [app, panel.overlay, topics.length, size.width, size.height, open, overlayTypes])
 
     // the shown camera's tab in view (it can be off the end of a long row)
     useEffect(() => {
@@ -396,11 +408,19 @@ function CameraPanel({ app, panel, topics, onChange }: {
     const allTopics = useStore(app.connection.status).topics
     const infoTopic = topic ? undistortInfoFor(topic, allTopics, pickedInfos[topic.name], app.profile.cameras.cameraInfo) : null
     const [lens, setLens] = useState<{ key: string; model: CameraModel | null } | null>(null)
+    // the lens model and the drawing (WebGL2, core/render/undistort.ts) are loaded when undistort is first on, not with the page
+    const [undistortDrawing, setUndistortDrawing] = useState<{ cameraModel: typeof import("dimos-react/three").cameraModel; UndistortCanvas: typeof import("../core/render/undistort.ts").UndistortCanvas } | null>(null)
+    useEffect(() => {
+        if (undistort && open && !undistortDrawing) {
+            Promise.all([import("dimos-react/three"), import("../core/render/undistort.ts")]).then(([lens, drawing]) => setUndistortDrawing({ cameraModel: lens.cameraModel, UndistortCanvas: drawing.UndistortCanvas }))
+        }
+    }, [undistort, open])
     useEffect(() => {
         setLens(null)
-        if (!undistort || !open || !infoTopic) {
+        if (!undistort || !open || !infoTopic || !undistortDrawing) {
             return
         }
+        const { cameraModel } = undistortDrawing
         // a camera's lens doesn't change: the first usable message is kept
         let stop: (() => void) | null = app.connection.subscribe(infoTopic.key, { delivery: "latest", maxHz: 2 }, (message) => {
             try {
@@ -415,7 +435,7 @@ function CameraPanel({ app, panel, topics, onChange }: {
             }
         })
         return () => stop?.()
-    }, [app, undistort, open, infoTopic?.key])
+    }, [app, undistort, open, infoTopic?.key, undistortDrawing])
     const model = lens?.key === infoTopic?.key ? lens?.model ?? null : null
     const undistorting = undistort && !!model
     const undistortCanvas = useRef<HTMLCanvasElement>(null)
@@ -432,9 +452,9 @@ function CameraPanel({ app, panel, topics, onChange }: {
         if (!undistorting || !open || !canvas) {
             return
         }
-        let renderer: UndistortCanvas
+        let renderer: InstanceType<typeof import("../core/render/undistort.ts").UndistortCanvas>
         try {
-            renderer = new UndistortCanvas(canvas)
+            renderer = new undistortDrawing!.UndistortCanvas(canvas)
         } catch (error) {
             console.warn("undistort: WebGL2 unavailable", error)
             setUndistortProblem("no WebGL2")
@@ -748,7 +768,7 @@ function useHoldZoom(surface: () => HTMLElement | null, deps: unknown[]) {
 }
 
 /** The topic's quality preset as the shared source has it (changes in another panel of the same topic show here). */
-function useQuality(app: ViewerApp, topic: Topic | null, depth: boolean): VideoQuality {
+function useQuality(app: PageApp, topic: Topic | null, depth: boolean): VideoQuality {
     const [quality, setQuality] = useState<VideoQuality>("balanced")
     useEffect(() => {
         if (!topic || depth) {
@@ -767,7 +787,7 @@ function useQuality(app: ViewerApp, topic: Topic | null, depth: boolean): VideoQ
 }
 
 /** "Waiting for <topic>…", with why nothing comes once the gateway says (refused, or frames it can't encode). */
-function WaitingFor({ app, topic }: { app: ViewerApp; topic: Topic }) {
+function WaitingFor({ app, topic }: { app: PageApp; topic: Topic }) {
     const [problem, setProblem] = useState<string | null>(null)
     useEffect(() => {
         const check = () => setProblem(app.video.problem(topic))

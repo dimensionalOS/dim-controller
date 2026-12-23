@@ -6,9 +6,11 @@
 import { later, loadTheRest } from "./ui/later.tsx"
 import { watchLayoutDrops } from "./core/layoutFiles.ts"
 import { type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { ViewerApp } from "./core/app.ts"
+import type { ViewerApp } from "./core/app.ts"
 import type { DriveCore } from "./core/driveCore.ts"
-import { Store, useStore } from "./core/store.ts"
+import { PageApp } from "./core/page.ts"
+import { settingsArrived, useStore } from "./core/store.ts"
+import type { SceneModule } from "./scene.ts"
 import { TopBar } from "./ui/TopBar.tsx"
 import { KeyOverlay } from "./ui/KeyOverlay.tsx"
 import { openSettingsDrawer } from "./ui/settingsDrawerState.ts"
@@ -32,7 +34,6 @@ import { InfoPanels } from "./ui/InfoPanels.tsx"
 import { StageNotice, useOnboarding } from "./ui/Onboarding.tsx"
 import { rectStyle, useWorkspace, type WorkspaceApi, WorkspaceContext, WorkspaceSurface } from "./ui/Workspace.tsx"
 import { cameraId, FIXED_PANELS, plotId } from "./ui/workspace.ts"
-import type { RunState } from "./core/runs.ts"
 import { openOverlay } from "./ui/overlay.ts"
 
 // each its own chunk (ui/later.tsx): the bar, the sticks, the cameras and the 3D view come first
@@ -46,29 +47,31 @@ import { ContainCrash } from "./ui/Unavailable.tsx"
 
 declare global {
     interface Window {
+        /** the page (core/page.ts), for tests */
+        __page?: PageApp
+        /** the 3D view (core/app.ts) once it's here, for tests */
         __lv?: ViewerApp
     }
 }
 
 export function App({ core }: { core?: DriveCore }) {
     const host = useRef<HTMLDivElement>(null)
-    const [app, setApp] = useState<ViewerApp | null>(null)
+    // the page needs nothing from the network or three.js: it's here on the first render
+    const [page] = useState(() => new PageApp(core))
+    const [scene, setScene] = useState<{ module: SceneModule; app: ViewerApp } | { error: string } | null>(null)
+    const app = scene && "app" in scene ? scene.app : null
     const mobile = useMobile()
     useLockedViewport(mobile)
 
-    // before the first paint: the page's first frame already has its bar, sticks and panels (an effect would paint a
-    // frame without them first, then everything appearing)
     // after the first paint: the parts that load later (ui/later.tsx), so they're here before they're opened
     useEffect(loadTheRest, [])
 
     useLayoutEffect(() => {
-        const created = new ViewerApp(host.current!, core)
-        window.__lv = created
-        setApp(created)
+        window.__page = page
         // DimThemeProvider applies Desktop's skin and fires `dimos-react-theme` on every change
         const theme = () => {
             document.querySelector('meta[name="theme-color"]')?.setAttribute("content", getComputedStyle(document.body).getPropertyValue("--dimos-desktop--primary--bg--page").trim())
-            created.viewer.setTheme()
+            page.view3d.get().app?.viewer.setTheme()
         }
         theme()
         addEventListener("dimos-react-theme", theme)
@@ -79,54 +82,70 @@ export function App({ core }: { core?: DriveCore }) {
         }
     }, [])
 
+    // the 3D view (three.js, WebGL, every layer: src/scene.ts) once the page is up and its startup answers are in; it
+    // draws into the 3D panel's element and takes the tf that came meanwhile (core/tfFeed.ts)
+    useEffect(() => {
+        let cancelled = false
+        settingsArrived.then(() => import("./scene.ts")).then((module) => {
+            if (cancelled) {
+                return
+            }
+            const created = new module.ViewerApp(host.current!, page)
+            window.__lv = created
+            created.viewer.setTheme()
+            page.view3d.set({ app: created })
+            setScene({ module, app: created })
+        }, (error: unknown) => {
+            console.error("the 3D view didn't load", error)
+            setScene({ error: error instanceof Error ? error.message : String(error) })
+        })
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
     const cameras = useStore(cameraLayout)
-    const robot = useStore(app?.robot ?? placeholderRobot)
-    const runs = useStore(app?.runs.state ?? placeholderRuns)
+    const robot = useStore(page.robot)
+    const runs = useStore(page.runs.state)
     const plots = plotsOf(useStore(plotLayout))
     const ids = [...cameras.panels.map((panel) => cameraId(panel.id)), ...FIXED_PANELS, ...plots.map((plot) => plotId(plot.id))]
-    const cameraActions = useCameraActions(app)
+    const cameraActions = useCameraActions(page)
     const api = useWorkspace(ids, mobile)
     // the profile changes with the robot type: keys follow it
-    const profile = app && robot ? app.profile : null
-    useKeyboard(profile?.type === "arm" ? null : app?.drive ?? null, profile?.type === "arm" ? null : profile, api, app?.joy ?? null, profile?.joint ? app?.arm ?? null : null)
-    useArmKeys(app?.arm ?? null, profile?.type === "arm" ? profile : null)
-    useGamepad(app)
+    const profile = robot ? page.profile : null
+    useKeyboard(profile?.type === "arm" ? null : page.drive, profile?.type === "arm" ? null : profile, api, page.joy, profile?.joint ? page.arm : null)
+    useArmKeys(page.arm, profile?.type === "arm" ? profile : null)
+    useGamepad(page)
 
     return (
         <WorkspaceContext.Provider value={api}>
             <div className={`app ${mobile ? "mobile" : "desktop"} ${!mobile && api.view.hide.length === 2 ? "focused" : ""}`} onPointerDownCapture={takeKeyboard}>
-                {app && mobile && <PhoneCorners app={app} api={api} />}
-                {app && mobile && <MiniView app={app} api={api} />}
+                {mobile && <PhoneCorners app={page} api={api} />}
+                {mobile && <MiniView app={page} api={api} />}
                 {mobile && <PhoneLayoutStyle />}
-                {app && mobile && <PlacedRpcs />}
-                {app && mobile && <LayoutEditor />}
+                {mobile && <PlacedRpcs />}
+                {mobile && <LayoutEditor />}
                 <div className="workspace">
-                    <ContainCrash what="3D view"><ScenePanel host={host} app={app} onTf={() => api.act("tf", "show")} /></ContainCrash>
-                    {app && (
-                        <>
-                            <ContainCrash what="Cameras"><CameraPanels app={app} /></ContainCrash>
-                            <ContainCrash what="Map"><MapPanel app={app} /></ContainCrash>
-                            <PlotPanels app={app} />
-                            <InfoPanels app={app} />
-                        </>
-                    )}
+                    <ContainCrash what="3D view"><ScenePanel host={host} scene={scene} onTf={() => api.act("tf", "show")} /></ContainCrash>
+                    <ContainCrash what="Cameras"><CameraPanels app={page} /></ContainCrash>
+                    {app && <ContainCrash what="Map"><MapPanel app={app} /></ContainCrash>}
+                    <PlotPanels app={page} />
+                    <InfoPanels app={page} />
                     <WorkspaceSurface emptyStage={(noPanels) => <EmptyStage mobile={mobile} noPanels={noPanels} />} />
                 </div>
-                {app && <Driving app={app} api={api} />}
-                {app && <ActionBar api={api} app={app} />}
-                {app && <GlassWindow app={app} />}
-                {app && <Overlays app={app} api={api} cameras={cameraActions} />}
+                <Driving app={page} api={api} />
+                <ActionBar api={api} app={page} />
+                <GlassWindow app={page} />
+                <Overlays app={page} api={api} cameras={cameraActions} />
                 <SteamDeckBanner />
                 {app && <SceneMenu app={app} />}
-                {app && <SettingsDrawer app={app} api={api} />}
+                <SettingsDrawer app={page} api={api} />
                 <SnapshotGallery />
             </div>
         </WorkspaceContext.Provider>
     )
 }
 
-const placeholderRobot = new Store({ type: "dog" as const, auto: true, reason: "" })
-const placeholderRuns = new Store<RunState>({ known: false, desktop: false, dimosInstalled: null, running: [], starting: null, runId: null, blueprints: {} })
 
 /** Nothing in the main view: "Add a panel", and, with no panels at all, an arrow down to the Settings button that adds one (a phone: its panel list). */
 function EmptyStage({ mobile, noPanels }: { mobile: boolean; noPanels: boolean }) {
@@ -153,7 +172,7 @@ function EmptyStage({ mobile, noPanels }: { mobile: boolean; noPanels: boolean }
 }
 
 /** The dock (desktop) or the sticks (phone), and, until there's something to drive, a one-line notice over the main view. */
-function Driving({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+function Driving({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     const onboarding = useOnboarding(app)
     const isArm = useStore(app.robot).type === "arm"
     return (

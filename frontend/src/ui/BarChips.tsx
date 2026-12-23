@@ -3,7 +3,7 @@
 // batteries (a quiet chip per stream, by name), the robot computer's CPU (only when it's really high), the dimos log's unseen
 // warnings and errors (a click floats the Logs panel) and the gamepad's state. A
 // phone shows the same chips in a row under its top buttons.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { splatFallback } from "../core/render/rendering.ts"
 import { useEffect, useRef, useState } from "react"
@@ -155,7 +155,7 @@ export function LogsChip({ api }: { api: WorkspaceApi }) {
 }
 
 /** The link's throughput and latency averaged over a few seconds and redrawn once a second, so the chip is readable; driving's latency gate still uses the raw round trip. */
-function useSmoothedLink(app: ViewerApp): { rate: number | null; latency: number | null; video: VideoLatency | null } {
+function useSmoothedLink(app: PageApp): { rate: number | null; latency: number | null; video: VideoLatency | null } {
     const average = useRef<{ rate: number | null; latency: number | null }>({ rate: null, latency: null })
     const [shown, setShown] = useState<{ rate: number | null; latency: number | null; video: VideoLatency | null }>({ ...average.current, video: null })
     useEffect(() => {
@@ -177,7 +177,7 @@ function useSmoothedLink(app: ViewerApp): { rate: number | null; latency: number
 }
 
 /** The link's chip (the top bar's middle): throughput and latency, a click opens the Network modal. */
-export function LinkChip({ app }: { app: ViewerApp }) {
+export function LinkChip({ app }: { app: PageApp }) {
     const [networkOpen, setNetworkOpen] = useState(false)
     const connection = useStore(app.connection.status)
     const average = useSmoothedLink(app)
@@ -202,7 +202,7 @@ export function LinkChip({ app }: { app: ViewerApp }) {
 }
 
 /** The chips that show only when they matter: the lease, TF trouble, the splat fallback, the battery, a busy CPU, log problems, the gamepad. */
-export function StatusChips({ app, api, battery = true, gamepad = true }: { app: ViewerApp; api: WorkspaceApi; battery?: boolean; gamepad?: boolean }) {
+export function StatusChips({ app, api, battery = true, gamepad = true }: { app: PageApp; api: WorkspaceApi; battery?: boolean; gamepad?: boolean }) {
     const { issues: tfIssues } = useStore(app.tfIssues)
     const fallback = useStore(splatFallback)
     const pad = gamepadChip(useStore(gamepadStatus))
@@ -282,7 +282,7 @@ export function GamepadChip() {
 }
 
 /** Every chip in one row (a phone's, under its top buttons). */
-export function BarChips({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+export function BarChips({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     return (
         <>
             <LinkChip app={app} />

@@ -8,7 +8,7 @@ import { Button, Card, TextInput } from "dimos-react"
 import { useStore } from "../core/store.ts"
 import { actionButtons, addActionButton, removeActionButton, type RunResult, runActionButton } from "../core/actionButtons.ts"
 import { callRpc, moduleHues, type RpcButton, rpcButtons, watchRpcButtons } from "../core/rpcButtons.ts"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { Icon } from "./icons.tsx"
 import { rememberRpc } from "./phoneLayout.ts"
 import type { WorkspaceApi } from "./Workspace.tsx"
@@ -26,7 +26,7 @@ const readHidden = () => {
 /** how long a run's result stays beside the bar */
 const RESULT_MS = 8000
 
-export function ActionBar({ api, app }: { api: WorkspaceApi; app: ViewerApp }) {
+export function ActionBar({ api, app }: { api: WorkspaceApi; app: PageApp }) {
     const { buttons } = useStore(actionButtons)
     const { buttons: rpcs } = useStore(rpcButtons)
     const hues = moduleHues(rpcs)

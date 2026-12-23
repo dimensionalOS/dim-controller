@@ -5,7 +5,7 @@
 // (between them on its side), and between the sticks the readout and the panel wheel. Both show the agent's commands (POST api/drive), dry runs included.
 import { disengagedBanner, disengagedShort, disengagedText } from "./barStatus.ts"
 import { profileAxes } from "../core/gamepad.ts"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import type { Axis } from "../profile/types.ts"
 import { Button, Card, releaseAllThumbSticks, TextInput, ThumbStick } from "dimos-react"
@@ -23,7 +23,7 @@ import { SpeedDial } from "./SpeedDial.tsx"
 import { ClipThatButton } from "./ClipThat.tsx"
 
 /** Driving disengaged by the link watch: why, and Reconnect (the only way to drive again). */
-export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
+export function DisengagedNotice({ app, halt }: { app: PageApp; halt: DriveHalt }) {
     return (
         <div className="drive-halt" role="alert" data-testid="drive-halt">
             {/* the short form keeps the dock narrow; the full reason is the tooltip, and the button says what to do */}
@@ -37,7 +37,7 @@ export function DisengagedNotice({ app, halt }: { app: ViewerApp; halt: DriveHal
 
 /** The desktop's: floating over the panels, above the bar, so it can't be missed (the full reason is the tooltip); its cog
  * shows Settings' max latency right there, to raise it on a slow link. */
-export function DisengagedBanner({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
+export function DisengagedBanner({ app, halt }: { app: PageApp; halt: DriveHalt }) {
     const [editing, setEditing] = useState(false)
     return (
         <div className="drive-halt-banner" role="alert" data-testid="drive-halt-banner" title={disengagedText(halt)}>
@@ -54,7 +54,7 @@ export function DisengagedBanner({ app, halt }: { app: ViewerApp; halt: DriveHal
 }
 
 /** The phone's version: one pill between STOP and FAST (it takes no room, so nothing moves); a tap reconnects. */
-function DisengagedPill({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
+function DisengagedPill({ app, halt }: { app: PageApp; halt: DriveHalt }) {
     const text = halt.reconnecting ? "Reconnecting…" : `${disengagedShort(halt)}${halt.reason === "latency" ? " lag" : ""} · Reconnect`
     return (
         <button
@@ -72,7 +72,7 @@ function DisengagedPill({ app, halt }: { app: ViewerApp; halt: DriveHalt }) {
     )
 }
 
-export function DriveHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
+export function DriveHud({ app, mobile }: { app: PageApp; mobile: boolean }) {
     const drive = app.drive
     const state = useStore(drive.state)
     const { strafe: usesStrafe, vertical: usesVertical } = profileAxes(app.profile)
@@ -164,7 +164,7 @@ export function velocityText(linear: number[], angular: number[], strafe: boolea
 }
 
 /** The drive topic chip ("→ /tele_cmd_vel ▾"): a menu of auto, the Twist topics seen, and a custom one (the same setting as Settings → Drive). */
-function DriveTopicChip({ app }: { app: ViewerApp }) {
+function DriveTopicChip({ app }: { app: PageApp }) {
     const drive = app.drive
     const state = useStore(drive.state)
     const settings = useStore(drive.settings)
@@ -242,7 +242,7 @@ function DriveTopicChip({ app }: { app: ViewerApp }) {
 }
 
 /** The desktop's drive keys (lit while held), what's being sent (or the agent's command), and the hold with Reconnect. */
-export function DriveKeys({ app }: { app: ViewerApp }) {
+export function DriveKeys({ app }: { app: PageApp }) {
     const state = useStore(app.drive.state)
     const keys = app.profile.drive.keys
     const { strafe: usesStrafe, vertical: usesVertical } = profileAxes(app.profile)

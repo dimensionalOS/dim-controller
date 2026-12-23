@@ -3,7 +3,7 @@
 // Advanced section (image format, chunk compression, new topics, dimos logs, this device's GPS, every stream with its
 // rate and a max rate). Every topic is recorded unless turned off; the options are saved in the backend (lv.record.options).
 import { useEffect, useRef, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { persistentStore, useStore } from "../core/store.ts"
 import { recorder, type Compression, type ImageFormat, type StreamRate } from "../core/recorder.ts"
 import { biggestStreams, formatBytes, formatClock, formatRate, inRecordingsFolder, isRecorded, isRpcTopic, recordToggleState, TOP_STREAMS } from "../core/recordFormat.ts"
@@ -14,7 +14,7 @@ import { deviceGps, followDeviceGps, setDeviceGps } from "../core/deviceGps.ts"
 import { appInstalled, openApp, underDesktop } from "dimos-react/dim-app/desktop.js"
 
 /** Start recording (what the options pick) or stop the one running: the Record button's and the palette's. */
-export function toggleRecording(app: ViewerApp): Promise<unknown> {
+export function toggleRecording(app: PageApp): Promise<unknown> {
     const status = recorder.status.get()
     if (status.recording.active) {
         return recorder.stop()
@@ -26,7 +26,7 @@ export function toggleRecording(app: ViewerApp): Promise<unknown> {
 
 /** topic key → recorded or not; a topic not in it is recorded (so new ones are too) */
 export const recordedTopics = persistentStore<Record<string, boolean>>("lv.record.topics", {})
-export function RecordControl({ app }: { app: ViewerApp }) {
+export function RecordControl({ app }: { app: PageApp }) {
     const status = useStore(recorder.status)
     const pending = useStore(recorder.pending)
     const { topics } = useStore(app.connection.status)
@@ -114,7 +114,7 @@ export function RecordControl({ app }: { app: ViewerApp }) {
     )
 }
 
-function RecordOptions({ app, error, onClose }: { app: ViewerApp; error: string | null; onClose: () => void }) {
+function RecordOptions({ app, error, onClose }: { app: PageApp; error: string | null; onClose: () => void }) {
     const status = useStore(recorder.status)
     const streams = useStore(recorder.streams)
     const { topics } = useStore(app.connection.status)

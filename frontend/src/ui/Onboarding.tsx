@@ -1,7 +1,7 @@
 // What's missing before the Controller can show or drive a robot, as one short line over the top of the main view. Live:
 // it follows Desktop's `runs` events (core/runs.ts) and the bridge's state, so it goes away as soon as a blueprint starts.
 import { useEffect, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 
 /** A lost connection is usually Desktop restarting or a network blip that heals by itself: warn only past this. */
@@ -36,7 +36,7 @@ export function StageNotice({ text, testId, tone, busy }: Notice) {
 export type Onboarding = { message: Notice | null; blocksDriving: boolean }
 
 /** Which notice applies now (null: none), and whether there is anything to drive. */
-export function useOnboarding(app: ViewerApp): Onboarding {
+export function useOnboarding(app: PageApp): Onboarding {
     const runs = useStore(app.runs.state)
     const connection = useStore(app.connection.status)
     const isArm = useStore(app.robot).type === "arm"

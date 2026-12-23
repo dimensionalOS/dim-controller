@@ -3,13 +3,34 @@
 <head>
 <meta charset="utf-8" />
 <script>
-    // what the page waits for before it starts (src/main.tsx), asked for now rather than once its JS is here (src/core/earlyFetch.ts),
-    // and before any stylesheet, which a script after it would wait for
+    // the answers the page starts from (src/core/earlyFetch.ts), before any stylesheet, which a script after it would wait
+    // for: the ones the server put in this page (#startup, just above, server/src/startup.rs); else, for a page the service
+    // worker served from this browser, the ones in the fresh page it asks for meanwhile (tools/sw.js); else (a server
+    // that doesn't add them: Vite's) the settings and the running run asked for now, rather than once the JS is here
     window.__earlyFetches = {}
-    for (const path of ["api/settings", "../../gateways/dimos/active"]) {
-        const url = new URL(path, location.href).href
-        window.__earlyFetches[url] = fetch(url).catch(() => null)
-    }
+    window.__startup = (() => {
+        const inline = document.getElementById("startup")
+        if (inline) {
+            try {
+                return Promise.resolve(JSON.parse(inline.textContent))
+            } catch {
+                // not JSON: asked for below
+            }
+        }
+        const worker = navigator.serviceWorker?.controller
+        if (worker) {
+            return new Promise((resolve) => {
+                navigator.serviceWorker.addEventListener("message", (event) => event.data?.type === "startup" && resolve(event.data.answers))
+                navigator.serviceWorker.startMessages()
+                worker.postMessage({ type: "startup" })
+            })
+        }
+        for (const path of ["api/settings", "../../gateways/dimos/active"]) {
+            const url = new URL(path, location.href).href
+            window.__earlyFetches[url] = fetch(url).catch(() => null)
+        }
+        return Promise.resolve(null)
+    })()
 </script>
 <!-- dim-app first-paint (the block dim-app's vendor.js copies into an app's index.html <head>): Desktop's theme
      (/theme.css, every theme's variables) and this browser's theme before any CSS or JS loads, so the app's first frame

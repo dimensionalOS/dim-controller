@@ -39,8 +39,14 @@ export default defineConfig({
         chunkSizeWarningLimit: 1500,
         rollupOptions: {
             input: { index: fileURLToPath(new URL("./index.html", import.meta.url)), "theme-test": fileURLToPath(new URL("./theme-test.html", import.meta.url)) },
-            // the boot shell in one chunk, the full page in one more (tools/startup_chunks.ts)
-            output: { manualChunks: startupChunks({ boot: fileURLToPath(new URL("./src/main.tsx", import.meta.url)), page: fileURLToPath(new URL("./src/FullPage.tsx", import.meta.url)) }) },
+            // the boot shell in one chunk, the page in one more, the 3D view in a third (tools/startup_chunks.ts)
+            output: {
+                manualChunks: startupChunks({
+                    boot: fileURLToPath(new URL("./src/main.tsx", import.meta.url)),
+                    page: fileURLToPath(new URL("./src/FullPage.tsx", import.meta.url)),
+                    scene: fileURLToPath(new URL("./src/scene.ts", import.meta.url)),
+                }),
+            },
         },
     },
 })

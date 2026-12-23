@@ -210,10 +210,14 @@ createRoot(document.getElementById("root")!).render(
         <App core={core} />
     </AppProvider>,
 )
-// the samples are in and drawn by now: open what the section shows, then, two frames later, say the page is ready
-// (html[data-theme-test-ready], what the screenshot tool waits for)
-setTimeout(() => {
+// once the 3D view is in (it loads after the page: src/scene.ts) and the samples are drawn: open what the section shows,
+// then, two frames later, say the page is ready (html[data-theme-test-ready], what the screenshot tool waits for)
+const view3d = new Promise<void>((resolve) => {
+    const check = () => (window.__page?.view3d.get().app ? resolve() : requestAnimationFrame(check))
+    check()
+})
+view3d.then(() => setTimeout(() => {
     openSection()
     window.__lv?.viewer.requestRender()
     setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => (document.documentElement.dataset.themeTestReady = "1"))), 500)
-}, 1500)
+}, 1500))

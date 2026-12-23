@@ -4,7 +4,7 @@
 // panel on screen split in half (or the empty main view); a click on a zone, or a drop on one, opens it there.
 // Escape, or a click outside the zones, puts it back. Desktop only (a phone keeps its own panel list).
 import { type PointerEvent as ReactPointerEvent, useEffect, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { Button } from "dimos-react"
 import { Icon } from "./icons.tsx"
@@ -24,7 +24,7 @@ const zoneName = (zone: SplitZone) => zone.of ? `${zone.title} ${panelTitle(zone
 /** a zone drawn a little inside the half it stands for, so two halves of one panel read as two */
 const inset = (rect: Rect, by = 6): Rect => ({ x: rect.x + by, y: rect.y + by, width: Math.max(0, rect.width - 2 * by), height: Math.max(0, rect.height - 2 * by) })
 
-export function SettingsDrawer({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+export function SettingsDrawer({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     const state = useStore(settingsDrawer)
     const { topics } = useStore(app.connection.status)
     const shown = useShown(api)

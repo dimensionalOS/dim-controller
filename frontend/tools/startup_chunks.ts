@@ -1,6 +1,6 @@
-// Rollup's manualChunks for a page that starts in two steps (src/main.tsx: the boot shell, then src/FullPage.tsx: the
-// rest): every module the boot shell imports, directly or not, goes in one chunk, and every one the full page adds in a
-// second, so each step is one request rather than dozens of shared pieces (a dozen round trips on a slow link, where
+// Rollup's manualChunks for a page that starts in steps (src/main.tsx: the boot shell, src/FullPage.tsx: the page, then
+// src/scene.ts: the 3D view): every module the boot shell imports, directly or not, goes in one chunk, every one the
+// page adds in a second, and so on, so each step is one request rather than dozens of shared pieces (a dozen round trips on a slow link, where
 // the browser fetches six at a time). What only later parts (ui/later.tsx) import stays in their own chunks.
 import type { Rollup } from "vite"
 

@@ -1,7 +1,7 @@
 // The palette's commands for this page as it is now (ui/commands.ts has the shape and the filter): driving first (STOP,
 // Reconnect), then every panel's actions (its header's, and the ones it offers the bar's More), the layout, cameras, the
 // view, recording, the robot type and help.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { recorder } from "../core/recorder.ts"
 import { cameraTabs } from "../core/cameraChoice.ts"
@@ -22,7 +22,7 @@ export interface CameraActions {
     removeCamera: (id: string) => void
 }
 
-export function useCommands(app: ViewerApp, api: WorkspaceApi, cameras: CameraActions): Command[] {
+export function useCommands(app: PageApp, api: WorkspaceApi, cameras: CameraActions): Command[] {
     const drive = useStore(app.drive.state)
     const recording = useStore(recorder.status)
     const view = useStore(app.settings)
@@ -93,8 +93,8 @@ export function useCommands(app: ViewerApp, api: WorkspaceApi, cameras: CameraAc
             hint: tab.depth ? "depth" : "video",
             run: () => cameras.showTopic(tab.topic.key),
         })),
-        { id: "view.recenter", label: "3D view: follow the robot again", group: "View", words: "recenter center", run: () => app.recenter() },
-        { id: "view.top", label: "3D view: top-down", group: "View", words: "bird overhead", run: () => app.topDown() },
+        { id: "view.recenter", label: "3D view: follow the robot again", group: "View", words: "recenter center", run: () => app.view3d.get().app?.recenter() },
+        { id: "view.top", label: "3D view: top-down", group: "View", words: "bird overhead", run: () => app.view3d.get().app?.topDown() },
         { id: "view.follow", label: view.follow ? "3D camera: stop following" : "3D camera: follow the robot", group: "View", run: () => app.settings.update({ follow: !view.follow }) },
         { id: "view.model", label: view.robotModel !== false ? "Hide the robot model" : "Show the robot model", group: "View", run: () => app.settings.update({ robotModel: view.robotModel === false }) },
         { id: "view.cube", label: view.viewCube ? "Hide the view cube" : "Show the view cube", group: "View", words: "orientation top front axes", run: () => app.settings.update({ viewCube: !view.viewCube }) },

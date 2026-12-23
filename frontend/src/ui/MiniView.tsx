@@ -4,7 +4,7 @@
 // the main view); a tap outside it, or a few quiet seconds, shrinks it back. Where it sits and what it shows are kept on
 // this device (ui/phoneLayout.ts), apart for a phone held upright and on its side.
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { Icon } from "./icons.tsx"
 import { DRAG_SLOP } from "./panelDrag.ts"
@@ -34,7 +34,7 @@ function miniSize(bounds: Rect, grown: boolean) {
 
 /** what the mini view shows when it has nothing (or the main view took its panel): the robot's other video stream when it
  * has two or more (a camera panel on it, made if there's none), else another camera panel, else the 3D view, else the map */
-function defaultMini(api: WorkspaceApi, main: string | null, app: ViewerApp, topics: Topic[]): string | null {
+function defaultMini(api: WorkspaceApi, main: string | null, app: PageApp, topics: Topic[]): string | null {
     const panels = cameraPanels(cameraLayout.get())
     const mainKey = panels.find((panel) => `camera:${panel.id}` === main)?.key
     const other = topics.filter(isImage).length > 1 ? pickDefault(app.profile.cameras.preferred, topics, new Set(mainKey ? [mainKey] : [])) : null
@@ -46,7 +46,7 @@ function defaultMini(api: WorkspaceApi, main: string | null, app: ViewerApp, top
     return choices.find((id): id is string => !!id && id !== main && api.ids.includes(id)) ?? null
 }
 
-export function MiniView({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+export function MiniView({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     const state = useStore(miniView)
     const [grown, setGrown] = useState(false)
     const boundsElement = useRef<HTMLDivElement>(null)

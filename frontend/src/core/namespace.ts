@@ -14,7 +14,6 @@
 // Pure parts: test/namespace.test.ts.
 import { Store } from "./store.ts"
 import { parseKey, type Topic } from "./transport.ts"
-import { earlyFetch } from "./earlyFetch.ts"
 import { readLocal, writeLocal } from "./videoQuality.ts"
 
 const STORAGE_KEY = "lv.namespace"
@@ -94,28 +93,6 @@ export const saidDomain = (active: { running?: unknown; domain?: unknown } | nul
 /** the domain chosen last when it was chosen under this run, else the running run's domain when a run is known, else the last one */
 export const startingDomain = (last: string, runningRunId: string | null, lastRunId: string | null = null) =>
     runningRunId && lastRunId === runningRunId ? last : runningRunId ?? last
-
-/** /active as runningRun read it, kept for runs.ts's first load (it needs the whole answer) so it isn't asked again */
-let startupAnswer: unknown = null
-
-/** /active as the page started with it, once (then null: later loads ask again) */
-export function startupActive(): unknown {
-    const answer = startupAnswer
-    startupAnswer = null
-    return answer
-}
-
-/** the running run from Desktop's dimos gateway (/active): runId null when none runs or there's no Desktop to ask */
-export async function runningRun(url: URL): Promise<RunningRun> {
-    try {
-        const response = await earlyFetch(url)
-        const active = response.ok ? await response.json() : null
-        startupAnswer = active
-        return { runId: active?.running && typeof active.runId === "string" && active.runId ? active.runId : null, domain: saidDomain(active) }
-    } catch {
-        return { runId: null }
-    }
-}
 
 /** for tests */
 export function setActiveDomain(name: string) {

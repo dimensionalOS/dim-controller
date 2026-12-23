@@ -1,8 +1,9 @@
 // Snapshots (server/src/snapshots.rs): the 3D view's snapshot button saves the picture as a PNG on the backend, a color
 // camera panel's has the backend take one from the camera's topic (a depth camera's is its colormap, drawn here), so
 // every open page's gallery (ui/SnapshotGallery.tsx) shows the same ones; it follows the backend's `snapshots` events
-// (core/agent.ts).
+// (core/pageEvents.ts).
 import { Store } from "./store.ts"
+import { earlyFetch } from "./earlyFetch.ts"
 
 export interface Snapshot {
     /** its file name on the backend */
@@ -33,7 +34,11 @@ async function call(method: string, path: string, body?: Blob) {
 }
 
 export async function loadSnapshots() {
-    const { snapshots: list } = await call("GET", "api/snapshots")
+    const response = await earlyFetch(url("api/snapshots"))
+    if (!response.ok) {
+        throw new Error(`${response.status}`)
+    }
+    const { snapshots: list } = await response.json()
     snapshots.update({ list: list ?? [] })
 }
 

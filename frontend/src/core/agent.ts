@@ -1,8 +1,7 @@
-// The page's side of the agent link (server/src/annotations.rs): draws the live annotations every open viewer shares,
+// The 3D view's side of the agent link (server/src/annotations.rs): draws the live annotations every open viewer shares,
 // and answers capture requests only the page can: its rendered 3D view, the robot camera's latest frame, and
 // locating an object in 3D from a box around it in that frame (lidar points inside the box, else the floor). The
-// backend's events arrive on zenoh (dim-app's appEvents: the frontend topic `events`); this page GETs what they change
-// on load and whenever the connection comes back, and reports itself (POST api/pages/<id>) so captures come to it.
+// backend's events reach it through the page's (core/pageEvents.ts), which hands it the annotations, camera moves and captures.
 import { themeColors } from "dimos-react"
 import { BoxGeometry, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from "three"
 import type { Material } from "three"
@@ -13,22 +12,7 @@ import type { ViewerApp } from "./app.ts"
 import { cameraInfoFor, isDepthTopic } from "./video.ts"
 import { isImage } from "./cameraChoice.ts"
 import { frontObject, groundLevel } from "./locate.ts"
-import { appEvents } from "dimos-react/dim-app/events.js"
-import { applyRemoteSetting, loadSettings } from "./store.ts"
-import type { DriveEvent } from "./drive.ts"
-import { type ActionButton, actionButtons, loadActionButtons } from "./actionButtons.ts"
-import { loadSnapshots, type Snapshot, snapshots } from "./snapshots.ts"
-
-export interface Annotation {
-    id: string
-    label: string
-    center: [number, number, number]
-    size: [number, number, number]
-    yaw: number
-    frame: string
-    color?: string | null
-    note?: string | null
-}
+import { type Annotation, answerCapture } from "./pageEvents.ts"
 
 interface CameraInfo {
     frame: string
@@ -52,14 +36,10 @@ function round(value: number, digits = 3): number {
     return Math.round(value * scale) / scale
 }
 
-const pageId = Math.random().toString(36).slice(2, 10)
-/** the backend forgets a page it hasn't heard from in 15 s */
-const REPORT_MS = 5000
 
 export class AgentLink {
     readonly group = new Group()
     #labels = new LabelPool("dr-scene-label dr-note")
-    #annotations: Annotation[] = []
     #objects = new Map<string, { root: Group; key: string }>()
     #camera: { topic: Topic; element: HTMLVideoElement } | null = null
     #info: CameraInfo | null = null
@@ -71,78 +51,22 @@ export class AgentLink {
         this.group.add(this.#labels.group)
         app.viewer.scene.add(this.group)
         app.viewer.onFrame(() => this.#place())
-        this.#listen()
-        this.#reportActivity()
+        const events = app.page.events
+        this.#stops.push(events.annotations.subscribe(() => this.#rebuild()))
+        this.#rebuild()
+        events.scene = {
+            camera: (event) => app.applyCamera(event),
+            capture: (request, kind, args) => this.#answer(request, kind, args),
+        }
+        this.#stops.push(() => (events.scene = null))
     }
 
     get annotations(): Annotation[] {
-        return this.#annotations
-    }
-
-    #url(path: string): string {
-        return new URL(path, location.href).href
-    }
-
-    #listen() {
-        const stop = appEvents((raw) => {
-            // deno-lint-ignore no-explicit-any
-            const event = raw as { type: string; page?: string; annotations?: Annotation[]; request?: string; kind?: string; args?: unknown; key?: string; value?: unknown; action?: string; target?: any; distance?: any }
-            if (event.type === "annotations" && event.annotations) {
-                this.#annotations = event.annotations
-                this.#rebuild()
-            } else if (event.type === "action_buttons" && Array.isArray((raw as { buttons?: unknown }).buttons)) {
-                actionButtons.set({ buttons: (raw as { buttons: ActionButton[] }).buttons })
-            } else if (event.type === "snapshots" && Array.isArray((raw as { snapshots?: unknown }).snapshots)) {
-                snapshots.update({ list: (raw as { snapshots: Snapshot[] }).snapshots })
-            } else if (event.type === "settings" && event.key) {
-                applyRemoteSetting(event.key, event.value)
-            } else if (event.type === "drive") {
-                this.app.drive.applyEvent(event as unknown as DriveEvent)
-            } else if (event.type === "manipulation") {
-                this.app.manipulation.applyEvent(event as unknown as Record<string, unknown>)
-            } else if (event.type === "camera" && event.action) {
-                this.app.applyCamera({ action: event.action, target: event.target, distance: event.distance })
-            } else if (event.type === "capture" && event.request && event.page === pageId) {
-                this.#answer(event.request, event.kind ?? "", event.args)
-            }
-        }, { onOpen: () => this.#resync() })
-        this.#stops.push(stop)
-    }
-
-    /** Snapshot + live: what the events change, read again on connect and reconnect (events sent meanwhile are gone). */
-    #resync() {
-        loadActionButtons().catch(() => {})
-        loadSnapshots().catch(() => {})
-        fetch(this.#url("api/annotations"))
-            .then((response) => response.json())
-            .then((body) => {
-                this.#annotations = body.annotations ?? []
-                this.#rebuild()
-            })
-            .catch(() => {})
-        loadSettings()
-    }
-
-    /** Tells the server this page is open (every REPORT_MS) and when it's the one the user is looking at (it answers
-     * the agent's captures); the page's going away is a beacon. */
-    #reportActivity() {
-        const report = (active: boolean) => {
-            fetch(this.#url(`api/pages/${pageId}`), {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ visible: document.visibilityState === "visible", active }),
-            }).catch(() => {})
-        }
-        addEventListener("pointerdown", () => report(true))
-        addEventListener("focus", () => report(true))
-        document.addEventListener("visibilitychange", () => report(document.visibilityState === "visible"))
-        setInterval(() => report(document.hasFocus()), REPORT_MS)
-        addEventListener("pagehide", () => navigator.sendBeacon(this.#url(`api/pages/${pageId}/close`)))
-        report(true)
+        return this.app.page.events.annotations.get().list
     }
 
     #rebuild() {
-        const wanted = new Set(this.#annotations.map((annotation) => annotation.id))
+        const wanted = new Set(this.annotations.map((annotation) => annotation.id))
         for (const [id, object] of this.#objects) {
             if (!wanted.has(id)) {
                 object.root.removeFromParent()
@@ -154,7 +78,7 @@ export class AgentLink {
                 this.#objects.delete(id)
             }
         }
-        for (const annotation of this.#annotations) {
+        for (const annotation of this.annotations) {
             const key = JSON.stringify([annotation.size, annotation.color])
             const existing = this.#objects.get(annotation.id)
             if (existing && existing.key === key) {
@@ -187,7 +111,7 @@ export class AgentLink {
 
     #place() {
         this.#labels.begin()
-        for (const annotation of this.#annotations) {
+        for (const annotation of this.annotations) {
             const object = this.#objects.get(annotation.id)
             const pose = this.#pose(annotation)
             if (!object) {
@@ -216,7 +140,7 @@ export class AgentLink {
         } catch (error) {
             body = { error: String(error instanceof Error ? error.message : error) }
         }
-        await fetch(this.#url(`api/captures/${request}`), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => {})
+        await answerCapture(request, body)
     }
 
     // ---- the robot camera, its CameraInfo, the lidar ----
@@ -363,7 +287,7 @@ export class AgentLink {
         context.fillRect(0, 0, canvas.width, canvas.height)
         context.drawImage(gl, 0, 0, canvas.width, canvas.height)
         context.font = "bold 14px sans-serif"
-        for (const annotation of this.#annotations) {
+        for (const annotation of this.annotations) {
             const pose = this.#pose(annotation)
             if (!pose) {
                 continue
@@ -398,7 +322,7 @@ export class AgentLink {
             view: { mimeType: "image/jpeg", data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1] },
             cameraImage: await this.cameraImage(),
             robot: this.#robot(),
-            annotations: this.#annotations,
+            annotations: this.annotations,
         }
     }
 

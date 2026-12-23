@@ -2,7 +2,7 @@
 // another, and ▲ / ▼ held to jog it: the R/F keys and the 3D view's joint control section with the speed and the topic
 // (a phone has none between its sticks). With no joint state the section says so.
 import { useEffect, useRef } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { jogPicked, movableJoints, pickJoint } from "../core/baseJoint.ts"
 import { useStore } from "../core/store.ts"
 import { Field, HoldButton, Kbd, Select, TextInput } from "dimos-react"
@@ -15,7 +15,7 @@ const chipName = (name: string) => shortName(name).replace(/_?joint_?/, "") || s
 const degrees = (radians: number) => `${((radians * 180) / Math.PI).toFixed(0)}°`
 
 /** What the control shows: the joints it can pick, the pick and its position, and why it can't move (null: it can). */
-function useJoint(app: ViewerApp) {
+function useJoint(app: PageApp) {
     const arm = useStore(app.arm.state)
     const settings = useStore(app.drive.settings)
     const drive = useStore(app.drive.state)
@@ -35,7 +35,7 @@ function useJoint(app: ViewerApp) {
 }
 
 /** ▲ / ▼: hold to jog the pick; let go (or this unmounting mid-hold) holds it where it is. */
-function JogButtons({ app, blocked, jogging, size }: { app: ViewerApp; blocked: string | null; jogging: number; size?: "sm" }) {
+function JogButtons({ app, blocked, jogging, size }: { app: PageApp; blocked: string | null; jogging: number; size?: "sm" }) {
     const holding = useRef(false)
     useEffect(() => () => {
         if (holding.current) {
@@ -67,7 +67,7 @@ function JogButtons({ app, blocked, jogging, size }: { app: ViewerApp; blocked: 
 }
 
 /** The pick as a chip (name · position ▾) with the native select over it: a tap opens the phone's own picker. */
-function JointPicker({ app, joint }: { app: ViewerApp; joint: ReturnType<typeof useJoint> }) {
+function JointPicker({ app, joint }: { app: PageApp; joint: ReturnType<typeof useJoint> }) {
     const text = joint.picked ? `${chipName(joint.picked)} · ${joint.position === null ? "—" : degrees(joint.position)}` : "no joints"
     return (
         <span className={`joint-chip ${joint.picked ? "" : "empty"}`} data-testid="joint-chip" title={joint.blocked ?? `${joint.picked} → ${joint.topic}`}>
@@ -90,11 +90,11 @@ function JointPicker({ app, joint }: { app: ViewerApp; joint: ReturnType<typeof 
 
 /** Phone: the chip over ▲ ▼, in the column between the sticks; hidden until there's a joint to move. */
 /** The profile's keys for joint ▲ / ▼ ("R", "F"). */
-const jointKeys = (app: ViewerApp) => [1, -1].map((sign) => keyName(Object.entries(app.profile.drive.keys).find(([, action]) => "joint" in action && Math.sign(action.joint) === sign)?.[0] ?? ""))
+const jointKeys = (app: PageApp) => [1, -1].map((sign) => keyName(Object.entries(app.profile.drive.keys).find(([, action]) => "joint" in action && Math.sign(action.joint) === sign)?.[0] ?? ""))
 
 /** Desktop dock: the joint keys lit while jogging, and the chip. */
 /** The drive panel's section: pick, ▲ / ▼, the speed (the arm's joint speed: one setting) and where targets go. */
-export function JointSection({ app }: { app: ViewerApp }) {
+export function JointSection({ app }: { app: PageApp }) {
     const joint = useJoint(app)
     const speed = useStore(app.arm.settings).jointSpeed
     const settings = useStore(app.drive.settings)

@@ -5,7 +5,7 @@ import type { ComponentType } from "react"
 import type { Object3D } from "three"
 import type { Connection, Topic } from "../transport.ts"
 import type { FrameInfo, TfTree, Viewer } from "dimos-react/three"
-import type { Store } from "../store.ts"
+import { Store } from "../store.ts"
 import type { TfHistory } from "../tfHistory.ts"
 import type { VideoSources } from "../video.ts"
 import type { RobotProfile } from "../../profile/types.ts"
@@ -113,6 +113,8 @@ export interface OverlayType {
 }
 
 const overlayTypes: OverlayType[] = []
+/** how many overlay types are registered: they come with the 3D view's chunk (src/scene.ts), after the camera panels */
+export const overlaysRegistered = new Store({ count: 0 })
 
 export function registerOverlay(type: OverlayType) {
     const existing = overlayTypes.findIndex((other) => other.id === type.id)
@@ -120,6 +122,7 @@ export function registerOverlay(type: OverlayType) {
         overlayTypes.splice(existing, 1)
     }
     overlayTypes.push(type)
+    overlaysRegistered.set({ count: overlayTypes.length })
 }
 
 export function overlayTypeFor(messageType: string): OverlayType | undefined {

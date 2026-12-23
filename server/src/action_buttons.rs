@@ -11,7 +11,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::api::{Api, Body};
 
@@ -66,7 +66,12 @@ fn error(status: StatusCode, message: &str) -> Response {
 }
 
 pub async fn list() -> Response {
-    Json(json!({ "buttons": store().lock().unwrap().buttons })).into_response()
+    Json(listing()).into_response()
+}
+
+/// GET api/action_buttons's answer
+pub fn listing() -> Value {
+    json!({ "buttons": store().lock().unwrap().buttons })
 }
 
 pub async fn add(Extract(api): Extract<Api>, Body(body): Body) -> Response {

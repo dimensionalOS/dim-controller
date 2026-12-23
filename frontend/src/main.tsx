@@ -8,7 +8,9 @@ import { watchReload } from "./core/reloadWatch.ts"
 import { startServiceWorker } from "./core/serviceWorker.ts"
 import { DriveCore } from "./core/driveCore.ts"
 import { BootShell } from "./ui/BootShell.tsx"
-import { runningRun, startDomain, startNamespace } from "./core/namespace.ts"
+import { startDomain, startNamespace } from "./core/namespace.ts"
+import { lastKnown } from "./core/earlyFetch.ts"
+import type { RunState } from "./core/runs.ts"
 import { pageChunkLoaded, reloadOnceForPageChunk } from "./core/pageChunk.ts"
 
 watchReload()
@@ -17,13 +19,13 @@ startServiceWorker((apply) =>
     toast({ id: "page-updated", title: "Controller updated", message: "Reload to use the new version.", durationMs: 0, action: { label: "Reload", onClick: apply } })
 )
 
-// the 3D view and the panels (three.js, every layer type) are their own chunk, asked for now, alongside the settings: until
-// it's here the bar's STOP, the link and the keys already drive (ui/BootShell.tsx), through the same core it then takes over
+// the panels are their own chunk, asked for now: until it's here the bar's STOP, the link and the keys already drive
+// (ui/BootShell.tsx), through the same core it then takes over (the 3D view, three.js, comes after it: src/scene.ts)
 // a failed chunk (any one of its requests) reloads the page once, then leaves the boot shell with a Reload, never an empty page
 const fullPage = import("./FullPage.tsx").then(
     (page) => (pageChunkLoaded(), page),
     (error: unknown) => {
-        console.error("the 3D view and panels didn't load", error)
+        console.error("the panels didn't load", error)
         const reloading = reloadOnceForPageChunk()
         return { default: ({ core }: { core: DriveCore }) => <PageChunkFailed core={core} reloading={reloading} error={error} /> }
     },
@@ -36,7 +38,7 @@ function PageChunkFailed({ core, reloading, error }: { core: DriveCore; reloadin
             <BootShell core={core} />
             {reloading ? null : (
                 <div className="boot-failed" role="alert" data-testid="boot-failed">
-                    <span>The 3D view and panels didn't load: {error instanceof Error ? error.message : String(error)}</span>
+                    <span>The panels didn't load: {error instanceof Error ? error.message : String(error)}</span>
                     <Button onClick={() => location.reload()}>Reload</Button>
                 </div>
             )}
@@ -44,20 +46,20 @@ function PageChunkFailed({ core, reloading, error }: { core: DriveCore; reloadin
     )
 }
 
-// the settings are the backend's (api/settings): the app starts once they're here. AppProvider: Desktop's skin (live),
-// toasts and dialogs; the page's zenoh connection is the app's own (core/transport.ts), so no URL-state bridge
-// and the running run (Desktop's /active), so the page connects under the right run domain the first time
-Promise.all([loadSettings(), runningRun(new URL("../../gateways/dimos/active", location.href))]).then(([, run]) => {
-    startNamespace()
-    startDomain(run)
-    const core = new DriveCore()
-    createRoot(document.getElementById("root")!).render(
-        <AppProvider url={false}>
-            <PageCrash>
-                <Suspense fallback={<BootShell core={core} />}>
-                    <FullPage core={core} />
-                </Suspense>
-            </PageCrash>
-        </AppProvider>,
-    )
-})
+// nothing waits on the network to render: the page starts from what this browser saw last (the settings, what runs, the
+// run domain; core/earlyFetch.ts) and each answer fills in as it arrives. AppProvider: Desktop's skin (live), toasts and
+// dialogs; the page's zenoh connection is the app's own (core/transport.ts), so no URL-state bridge
+startNamespace()
+const lastRun = lastKnown<RunState>("runs")
+startDomain(lastRun?.known ? { runId: lastRun.runId, domain: lastRun.domain } : null)
+loadSettings()
+const core = new DriveCore()
+createRoot(document.getElementById("root")!).render(
+    <AppProvider url={false}>
+        <PageCrash>
+            <Suspense fallback={<BootShell core={core} />}>
+                <FullPage core={core} />
+            </Suspense>
+        </PageCrash>
+    </AppProvider>,
+)

@@ -4,7 +4,7 @@
 // never-used kind of panel could show (ui/panelCatalog.ts). A panel's own buttons are in the panel, never here. A phone
 // keeps its thumb sticks and corner buttons (ui/DriveHud.tsx, ui/PhoneCorners.tsx).
 import { useEffect, useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { Button, Kbd } from "dimos-react"
 import { Icon } from "./icons.tsx"
@@ -17,7 +17,7 @@ import type { WorkspaceApi } from "./Workspace.tsx"
 import { openSettingsDrawer, settingsDrawer, useShown } from "./settingsDrawerState.ts"
 import { loadUsedKinds, type PanelKind, saveUsedKinds, settingsBadge } from "./panelCatalog.ts"
 
-export function TopBar({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+export function TopBar({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     useStore(app.robot)
     const arm = app.profile.type === "arm"
     const halt = useStore(app.drive.state).halt
@@ -45,7 +45,7 @@ export function TopBar({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
     )
 }
 
-function SettingsButton({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+function SettingsButton({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     const { open, placing } = useStore(settingsDrawer)
     const { topics } = useStore(app.connection.status)
     const shown = useShown(api)

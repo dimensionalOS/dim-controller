@@ -1,11 +1,11 @@
 // The bottom-left key guide for an arm: the end-effector keys lighting up as they're held, the gripper keys, and
 // what's being sent. On a phone: STOP (jogging is the arm panel's hold buttons). No arming.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import type { EeAxis } from "../profile/types.ts"
 import { Button, Card } from "dimos-react"
 
-export function ArmHud({ app, mobile }: { app: ViewerApp; mobile: boolean }) {
+export function ArmHud({ app, mobile }: { app: PageApp; mobile: boolean }) {
     const state = useStore(app.arm.state)
     const keys = app.profile.arm?.keys ?? {}
     const keyFor = (axis: EeAxis, sign: number) => Object.entries(keys).find(([, action]) => "ee" in action && action.ee === axis && Math.sign(action.value) === sign)?.[0].replace(/^Key/, "")

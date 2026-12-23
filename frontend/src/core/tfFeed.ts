@@ -1,12 +1,63 @@
 // Keeps the TF tree fed: every tf2_msgs.TFMessage topic named tf or tf_static (namespaced too: /robot/tf) on the bridge,
 // always (the tf layer only draws it); one named like tf_static is treated as static (exempt from staleness). Other
 // TFMessage topics are side channels, not the tree: a planner's own tip frames (manipulation_tf) would give links a
-// second parent.
+// second parent. The feed starts with the page; the tree is three.js's and comes with the 3D view (src/scene.ts), so
+// until then a TfReceiver keeps the newest of each edge and hands them over when the tree attaches.
 import { decode } from "./lcm/lcm.ts"
 import type { Connection, Message } from "./transport.ts"
 import type { TfTree } from "dimos-react/three"
 import type { Viewer } from "dimos-react/three"
 import type { TfHistory } from "./tfHistory.ts"
+
+/** one transform as it arrived */
+export interface TfEdge {
+    parent: string
+    child: string
+    position: [number, number, number]
+    quaternion: [number, number, number, number]
+    isStatic: boolean
+    /** its own capture stamp (ms), null when it carries none */
+    stampMs: number | null
+    /** when it arrived (ms, the gateway's clock) */
+    arrival: number
+    /** the edge's newest so far: the tree takes it (a late one from the reliable backlog only goes into the history) */
+    current: boolean
+}
+
+/** Where the feed's edges go: kept (the newest of each, so as many as the tree has edges) until `attach` hands them to the tree and sends every later one straight there. */
+export class TfReceiver {
+    #held = new Map<string, TfEdge>()
+    #target: ((edge: TfEdge) => void) | null = null
+
+    receive(edge: TfEdge) {
+        if (this.#target) {
+            this.#target(edge)
+        } else if (edge.current) {
+            this.#held.set(`${edge.parent}\n${edge.child}`, edge)
+        }
+    }
+
+    attach(target: (edge: TfEdge) => void) {
+        for (const edge of this.#held.values()) {
+            target(edge)
+        }
+        this.#held.clear()
+        this.#target = target
+    }
+}
+
+/** The tree's own receiver: the tree, its history and the view's data clock. */
+export function intoTree(tf: TfTree, viewer: Viewer, history: TfHistory): (edge: TfEdge) => void {
+    return (edge) => {
+        if (edge.current) {
+            tf.set(edge.parent, edge.child, edge.position, edge.quaternion, edge.isStatic)
+        }
+        // recorded at the time the transform says it is for, not the time it landed: both sides of a lookup are then on
+        // the robot's own clock and a cloud is placed by its own stamp; an edge without one falls back to arrival
+        history.record(edge.parent, edge.child, edge.position, edge.quaternion, edge.stampMs ?? edge.arrival, edge.isStatic)
+        viewer.noteData(edge.arrival)
+    }
+}
 
 /**
  * Whether tf arrives with usable capture stamps, read out of `__dim.tfStampReport()`.
@@ -60,7 +111,7 @@ function stampMsOf(header: { stamp?: { sec?: number; nsec?: number } } | undefin
 /** One warning if any edge arrives unstamped: mixing clocks in one tree is silent and ruinous. */
 let warnedUnstamped = false
 
-export function feedTf(connection: Connection, tf: TfTree, viewer: Viewer, history: TfHistory) {
+export function feedTf(connection: Connection, receiver: TfReceiver) {
     const subscribed = new Set<string>()
     /** each child frame's newest stamp so far (ms) */
     const newestStamp = new Map<string, number>()
@@ -91,18 +142,12 @@ export function feedTf(connection: Connection, tf: TfTree, viewer: Viewer, histo
                     const stampMs = stampMsOf(stamped.header)
                     // the two subscriptions overlap: an edge only moves forward in time, so the reliable backlog can't pull it back
                     const newest = newestStamp.get(child)
-                    if (isStatic || stampMs === null || newest === undefined || stampMs >= newest) {
-                        tf.set(parent, child, position, quaternion, isStatic)
-                        if (stampMs !== null) {
-                            newestStamp.set(child, stampMs)
-                        }
+                    const current = isStatic || stampMs === null || newest === undefined || stampMs >= newest
+                    if (current && stampMs !== null) {
+                        newestStamp.set(child, stampMs)
                     }
                     tfStampHealth.transforms++
-                    // Recorded at the time the transform says it is for, not the time it landed.
-                    // Both sides of the lookup are then on the robot's own clock and a cloud can
-                    // be placed by its own stamp, with nothing estimated. An edge that carries no
-                    // stamp falls back to arrival, which is where every edge used to sit.
-                    history.record(parent, child, position, quaternion, stampMs ?? message.timestamp, isStatic)
+                    receiver.receive({ parent, child, position, quaternion, isStatic, stampMs, arrival: message.timestamp, current })
                     if (stampMs === null) {
                         tfStampHealth.edgesWithout.add(`${parent}->${child}`)
                         if (!warnedUnstamped) {
@@ -131,7 +176,6 @@ export function feedTf(connection: Connection, tf: TfTree, viewer: Viewer, histo
                         tfStampHealth.topicsPerEdge.set(edge, seenOn)
                     }
                 }
-                viewer.noteData(message.timestamp)
             }
             connection.subscribe(topic.key, { delivery: "reliable" }, onMessage)
             if (!isStatic) {

@@ -1,9 +1,9 @@
-// Wires the 3D page together (no React) on top of the drive core (core/driveCore.ts): TF, the 3D view, layers, camera streams.
-// The UI reads the stores; window.__lv exposes this for tests.
+// The 3D view (no React) on top of the page (core/page.ts, which has no three.js): TF, the viewer, layers, the arm view,
+// labels and the agent's 3D side. It's src/scene.ts's chunk, made once that's loaded; window.__lv exposes it for tests.
 import { Box3, BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, MOUSE, Vector3 } from "three"
 import type { Matrix4 } from "three"
 import { TfTree } from "dimos-react/three"
-import { feedTf } from "./tfFeed.ts"
+import { intoTree } from "./tfFeed.ts"
 import { TfHistory } from "./tfHistory.ts"
 import { checkTf, confirmed, fixedFrameInUse, missingFixedFrameIssue, type TfIssue } from "./tfCheck.ts"
 import { Viewer } from "dimos-react/three"
@@ -11,26 +11,28 @@ import { watchSplatBudget } from "./render/rendering.ts"
 import { FrameHighlight } from "./render/frameHighlight.ts"
 import { DEFAULT_CEILING_Z, watchCeiling } from "./render/ceiling.ts"
 import { LayerManager } from "./layers/manager.ts"
-import { HIDDEN_GRACE_MS, setHiddenGraceMs, VideoSources } from "./video.ts"
+import type { VideoSources } from "./video.ts"
 import type { Drive } from "./drive.ts"
 import type { JoyPublisher } from "./joy.ts"
 import type { Connection } from "./transport.ts"
-import { DriveCore, type ViewSettings } from "./driveCore.ts"
+import type { DriveCore, ViewSettings } from "./driveCore.ts"
 import type { ArmControl } from "./arm.ts"
 import { ArmManipView } from "./armManipView.ts"
 import { jointControlState } from "./jointControl.ts"
 import { MESH_RETRY_MS, urdfSource } from "./urdfSource.ts"
 import { installDebugHook } from "./debugHook.ts"
-import { Manipulation } from "./manipulation.ts"
+import type { Manipulation } from "./manipulation.ts"
 import { AgentLink } from "./agent.ts"
 import { LocationLabels } from "./labels.ts"
-import { NamedLocations } from "./namedLocations.ts"
+import type { NamedLocations } from "./namedLocations.ts"
 import { robotPose } from "./robot.ts"
 import { behind, ChaseHeading, headingOf, ridesOn, turnAbout } from "./followHeading.ts"
 import { disposeTree } from "dimos-react/three"
 import { plannerRunning, type RunWatch } from "./runs.ts"
-import { Store } from "./store.ts"
+import type { Store } from "./store.ts"
 import type { RobotProfile, RobotType } from "../profile/types.ts"
+import type { PageApp } from "./page.ts"
+import type { CameraEvent } from "./pageEvents.ts"
 
 export type { ViewSettings }
 
@@ -53,7 +55,7 @@ export class ViewerApp {
     /** the arm panel's commands (used when the robot type is arm; core/arm.ts) */
     readonly arm: ArmControl
     /** viser's planning workflow in the arm mode (core/manipulation.ts) and its 3D arm, ghost and gizmo */
-    readonly manipulation = new Manipulation()
+    readonly manipulation: Manipulation
     readonly manipView: ArmManipView
     /** live annotations and the agent's captures (server/src/annotations.rs) */
     readonly agent: AgentLink
@@ -64,9 +66,9 @@ export class ViewerApp {
     /** what's running (Desktop's /gateways/dimos/active, live on its zenoh events): the first-run messages and the drive topic */
     readonly runs: RunWatch
     /** the fixed frame in use and where the robot is (for the UI) */
-    readonly frameInfo = new Store<{ fixedFrame: string; robotFound: boolean; followFound: boolean }>({ fixedFrame: "", robotFound: false, followFound: false })
+    readonly frameInfo: PageApp["frameInfo"]
     /** what's wrong with the TF tree (core/tfCheck.ts), checked every 2 s; a problem shows once two checks in a row see it */
-    readonly tfIssues = new Store<{ issues: TfIssue[] }>({ issues: [] })
+    readonly tfIssues: Store<{ issues: TfIssue[] }>
     #tfSeen: TfIssue[] = []
     /** the robot's pose in the fixed frame, or null (updated every frame) */
     robotMatrix: Matrix4 | null = null
@@ -84,18 +86,25 @@ export class ViewerApp {
     /** the stand-in model drawn at the robot's pose, and the type it's for */
     #model: { type: RobotType; group: Group | null } | null = null
 
-    /** the part that drives (core/driveCore.ts), made before this chunk loaded; its connection, drive and stores are this one's */
+    /** the page it's the 3D view of (core/page.ts), made before this chunk loaded; its connection, drive and stores are this one's */
+    readonly page: PageApp
     readonly core: DriveCore
 
-    constructor(host: HTMLElement, core = new DriveCore()) {
-        this.core = core
-        this.settings = core.settings
-        this.robot = core.robot
-        this.connection = core.connection
-        this.drive = core.drive
-        this.joy = core.joy
-        this.arm = core.arm
-        this.runs = core.runs
+    constructor(host: HTMLElement, page: PageApp) {
+        this.page = page
+        this.core = page.core
+        this.settings = page.settings
+        this.robot = page.robot
+        this.connection = page.connection
+        this.drive = page.drive
+        this.joy = page.joy
+        this.arm = page.arm
+        this.runs = page.runs
+        this.video = page.video
+        this.manipulation = page.manipulation
+        this.namedLocations = page.namedLocations
+        this.frameInfo = page.frameInfo
+        this.tfIssues = page.tfIssues
         // (MSAA: without it voxel and mesh edges stair-step, even at a retina 2x)
         this.viewer = new Viewer(host, { clock: () => this.connection.bridgeNow(), antialias: true, freeOrbit: true })
         // a drag pans (Shift+drag orbits: OrbitControls turns a modified pan into an orbit); a right-drag orbits
@@ -104,23 +113,17 @@ export class ViewerApp {
         watchCeiling(this.viewer, () => (this.settings.get().ceilingCut ? this.settings.get().ceilingZ ?? DEFAULT_CEILING_Z : null))
         this.settings.subscribe(() => this.viewer.requestRender())
         this.highlight = new FrameHighlight(this.viewer, this.tf)
-        this.video = new VideoSources(this.connection)
-        const applyGrace = () => setHiddenGraceMs((this.settings.get().cameraHiddenGraceS ?? HIDDEN_GRACE_MS / 1000) * 1000)
-        applyGrace()
-        this.settings.subscribe(applyGrace)
         const applyMeshRetry = () => (urdfSource(this.connection).meshRetryMs = (this.settings.get().meshRetryS ?? MESH_RETRY_MS / 1000) * 1000)
         applyMeshRetry()
         this.settings.subscribe(applyMeshRetry)
         this.layers = new LayerManager(this.viewer, this.tf, this.tfHistory, this.connection, this.video, this.profile)
         this.manipView = new ArmManipView(this.viewer, this.tf, this.arm, this.manipulation, urdfSource(this.connection), () => jointControlState.get().enabled && (this.robot.get().type === "arm" || plannerRunning(this.runs.state.get()) || this.manipulation.state.get().available === true))
-        this.manipulation.watch()
-        feedTf(this.connection, this.tf, this.viewer, this.tfHistory)
+        page.tf.attach(intoTree(this.tf, this.viewer, this.tfHistory))
         this.viewer.onFrame((frame) => this.#eachFrame(frame.now))
-        this.namedLocations = new NamedLocations(this.connection)
         this.labels = new LocationLabels(this, this.namedLocations)
         this.agent = new AgentLink(this)
         setInterval(() => this.#checkTf(), 2000)
-        core.profileChanged.add((profile) => {
+        this.core.profileChanged.add((profile) => {
             this.layers.profile = profile
             this.#framed = false
         })
@@ -276,7 +279,7 @@ export class ViewerApp {
     }
 
     /** The backend asked every viewer to move the camera (POST api/camera, the agent's way; the page's own buttons call recenter / topDown directly). */
-    applyCamera(event: { action: string; target?: number[] | null; distance?: number | null }) {
+    applyCamera(event: CameraEvent) {
         if (event.action === "recenter") {
             this.recenter()
         } else if (event.action === "topDown") {

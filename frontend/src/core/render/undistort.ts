@@ -2,8 +2,6 @@
 // lens model (CameraInfo D: plumb_bob, rational_polynomial or equidistant) to the source pixel it samples; what falls past the
 // source's edge is transparent. The source can be scaled from the CameraInfo's size (a video stream sent smaller).
 import type { CameraModel } from "dimos-react/three"
-import type { Topic } from "../transport.ts"
-import { cameraInfoFor } from "../video.ts"
 
 /** the grid blank() probes, each side: 5x5 points across the picture */
 const BLANK_PROBE = 5
@@ -154,14 +152,4 @@ export class UndistortCanvas {
         this.#gl.deleteTexture(this.#texture)
         this.#gl.deleteProgram(this.#program)
     }
-}
-
-/** The CameraInfo an image is undistorted with: the one picked by hand, else `<image>_info` (/depth_image → /depth_image_info),
- * else the nearest-named camera_info (cameraInfoFor, with the profile's own picks). */
-export function undistortInfoFor(image: Topic, topics: Topic[], picked: string | undefined, profileInfos: Record<string, string>): Topic | null {
-    const infos = topics.filter((topic) => topic.type === "sensor_msgs.CameraInfo")
-    if (picked) {
-        return infos.find((topic) => topic.name === picked) ?? null
-    }
-    return infos.find((topic) => topic.name === `${image.name}_info`) ?? cameraInfoFor(image, infos, profileInfos)
 }

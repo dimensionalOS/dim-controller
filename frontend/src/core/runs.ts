@@ -1,10 +1,13 @@
 // What's running, for the first-run messages and the drive topic: Desktop's GET /gateways/dimos/active (+ the running
 // blueprint's modules and streams), refreshed live on Desktop's zenoh `runs` and the dimos server's `launch` events, and again
 // after the zenoh-gateway connection comes back (docs/events.md: snapshot + live). GET /gateways/dimos/info says if dimOS is there.
+// Until the first answer it's what this browser saw last (core/earlyFetch.ts's lastKnown), so the first render already
+// has the drive or arm controls and the run domain it had.
 import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
 import type { Module } from "./cmdvel.ts"
-import { saidDomain, startupActive } from "./namespace.ts"
+import { saidDomain } from "./namespace.ts"
+import { earlyFetch, lastKnown, remember } from "./earlyFetch.ts"
 
 export interface RunState {
     /** false until the first answer (or when there's no Desktop dimos API here: dev server, remote robot) */
@@ -31,7 +34,7 @@ type Blueprint = { modules?: Module[] }
 const desktopUrl = (path: string) => new URL(`../../${path}`, location.href)
 
 export class RunWatch {
-    readonly state = new Store<RunState>({ known: false, desktop: false, dimosInstalled: null, running: [], starting: null, runId: null, blueprints: {} })
+    readonly state = new Store<RunState>(lastKnown<RunState>("runs") ?? { known: false, desktop: false, dimosInstalled: null, running: [], starting: null, runId: null, blueprints: {} })
     #pending: Promise<void> | null = null
     #again = false
     #blueprints = new Map<string, Module[]>()
@@ -67,7 +70,7 @@ export class RunWatch {
         if (cached) {
             return cached
         }
-        const response = await fetch(desktopUrl(`gateways/dimos/catalog/blueprints/${encodeURIComponent(name)}?fields=modules`))
+        const response = await earlyFetch(desktopUrl(`gateways/dimos/catalog/blueprints/${encodeURIComponent(name)}?fields=modules`))
         if (!response.ok) {
             throw new Error(String(response.status))
         }
@@ -78,11 +81,11 @@ export class RunWatch {
     }
 
     async #load() {
-        // info and active at once, not one after another (a round trip each on a slow link); the first active is the one
-        // the page started with (namespace.ts's runningRun), already here
+        // info and active at once, not one after another (a round trip each on a slow link); the first of each is the one
+        // the page started with (core/earlyFetch.ts)
         const [info, activeAnswer] = await Promise.allSettled([
-            fetch(desktopUrl("gateways/dimos/info")).then((response) => response.json()),
-            startupActive() ?? fetch(desktopUrl("gateways/dimos/active")).then((response) => {
+            earlyFetch(desktopUrl("gateways/dimos/info")).then((response) => response.json()),
+            earlyFetch(desktopUrl("gateways/dimos/active")).then((response) => {
                 if (!response.ok) {
                     throw new Error(String(response.status))
                 }
@@ -111,6 +114,7 @@ export class RunWatch {
             )
             const runId = active.running && typeof active.runId === "string" && active.runId ? active.runId : null
             this.state.set({ known: true, desktop: true, dimosInstalled, running: [...running], starting, runId, domain: saidDomain(active), blueprints })
+            remember("runs", this.state.get())
         } catch {
             // no Desktop dimos API here (dev server, remote robot): the profile's list and the bridge are enough
             this.state.update({ known: true, desktop: false, dimosInstalled, runId: null, domain: undefined })

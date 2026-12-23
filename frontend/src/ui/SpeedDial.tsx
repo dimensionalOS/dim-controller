@@ -3,7 +3,7 @@
 // screen while the finger is down (driving in mph and kph, turning in degrees a second); a tap only says how to use it. Faint while idle, like the rest of the HUD.
 import { type CSSProperties, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { DRAG_SLOP } from "./panelDrag.ts"
 
@@ -28,7 +28,7 @@ const HINT_MS = 3000
 const snap = (value: number) => Math.max(MIN, MIN + Math.round((value - MIN) / STEP) * STEP)
 const angleOf = (value: number) => -SWEEP_DEGREES / 2 + SWEEP_DEGREES * (Math.max(MIN, value) - MIN) / (SWEEP_AT - MIN)
 
-export function SpeedDial({ app, kind }: { app: ViewerApp; kind: "drive" | "turn" }) {
+export function SpeedDial({ app, kind }: { app: PageApp; kind: "drive" | "turn" }) {
     const settings = useStore(app.drive.settings)
     const value = kind === "drive" ? settings.linear : settings.angular
     const unit = kind === "drive" ? "m/s" : "rad/s"

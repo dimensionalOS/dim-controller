@@ -1,6 +1,6 @@
 // Drive settings: driving and turning speed, the max latency and the keyboard shortcuts, then folded away (Advanced): the output topic
 // (auto or a list) and up / down speed, and a profile's extra controls. A joint is jogged from the 3D view's joint control.
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { Field, Kbd, NumberInput, Segmented, TextArea } from "dimos-react"
 import { maxLatencyOf } from "../core/linkWatch.ts"
@@ -14,18 +14,18 @@ import { Stepper } from "./Stepper.tsx"
 const SpeedStepper = ({ unit, ...props }: { label: string; max: number; unit: string; value: number; onChange: (value: number) => void }) => <Stepper min={0.05} step={0.05} format={(value) => `${value.toFixed(2)} ${unit}`} {...props} />
 
 /** Settings' driving speed, also over the phone's left stick (ui/DriveHud.tsx) */
-export function DrivingSpeed({ app }: { app: ViewerApp }) {
+export function DrivingSpeed({ app }: { app: PageApp }) {
     const settings = useStore(app.drive.settings)
     return <SpeedStepper label="Driving speed" max={3} unit="m/s" value={settings.linear} onChange={(linear) => app.drive.settings.update({ linear })} />
 }
 
 /** Settings' turning speed, also over the phone's right stick */
-export function TurningSpeed({ app }: { app: ViewerApp }) {
+export function TurningSpeed({ app }: { app: PageApp }) {
     const settings = useStore(app.drive.settings)
     return <SpeedStepper label="Turning speed" max={3} unit="rad/s" value={settings.angular} onChange={(angular) => app.drive.settings.update({ angular })} />
 }
 
-export function DrivePanel({ app }: { app: ViewerApp }) {
+export function DrivePanel({ app }: { app: PageApp }) {
     const drive = app.drive
     const state = useStore(drive.state)
     const settings = useStore(drive.settings)
@@ -45,7 +45,7 @@ export function DrivePanel({ app }: { app: ViewerApp }) {
 }
 
 /** Settings' max latency (the link watch, core/linkWatch.ts); also on the disengaged banner's cog. */
-export function MaxLatencyInput({ app }: { app: ViewerApp }) {
+export function MaxLatencyInput({ app }: { app: PageApp }) {
     const saved = maxLatencyOf(useStore(app.settings).maxLatencyMs)
     return (
         <NumberInput
@@ -62,7 +62,7 @@ export function MaxLatencyInput({ app }: { app: ViewerApp }) {
 }
 
 /** Advanced → Keyboard: where the keys send velocity (auto, or a list) and the up / down speed */
-export function DriveKeyboardFold({ app }: { app: ViewerApp }) {
+export function DriveKeyboardFold({ app }: { app: PageApp }) {
     const drive = app.drive
     const state = useStore(drive.state)
     const settings = useStore(drive.settings)
@@ -98,7 +98,7 @@ export function DriveKeyboardFold({ app }: { app: ViewerApp }) {
 }
 
 /** Advanced → a profile's extra controls (sliders and buttons) */
-export function DriveProfileFold({ app }: { app: ViewerApp }) {
+export function DriveProfileFold({ app }: { app: PageApp }) {
     const drive = app.drive
     const values = useStore(drive.controlValues)
     if (app.profile.controls.length === 0) {

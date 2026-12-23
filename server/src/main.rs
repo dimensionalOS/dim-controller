@@ -27,6 +27,7 @@ mod routes;
 mod run_domain;
 mod settings;
 mod snapshots;
+mod startup;
 mod video;
 
 use std::path::PathBuf;
@@ -176,8 +177,15 @@ async fn main() -> Result<()> {
         desktop_url: Arc::new(dimos_app::field(|app| app.desktop_url.as_ref()).unwrap_or_default()),
         snapshots: Arc::new(dimos_app::data_dir().join("snapshots")),
     };
+    // the page itself, with the answers it starts from in it (startup.rs)
+    let index = {
+        let frontend = frontend.clone();
+        move |state, headers| async move { startup::index(&frontend, state, headers).await }
+    };
     let app = api::routes()
         .router
+        .route("/", axum::routing::get(index.clone()).layer(tower_http::compression::CompressionLayer::new()))
+        .route("/index.html", axum::routing::get(index).layer(tower_http::compression::CompressionLayer::new()))
         .with_state(api)
         // the page's own files only, compressed: its JS is MBs, most of the load time over a robot's Wi-Fi or a phone's
         // tailnet link (the API's event streams and recording downloads stay as they are). The build's .br / .gz copies

@@ -4,16 +4,7 @@
 import { DataTexture, DoubleSide, FloatType, GLSL3, LinearFilter, RedFormat, ShaderMaterial, Vector2 } from "three"
 import { sampleGradient } from "dimos-react/three"
 import type { DepthImage } from "../video.ts"
-
-export interface DepthLook {
-    colormap: string
-    /** meters; null = automatic (2nd–98th percentile of valid depth, eased) */
-    near: number | null
-    far: number | null
-}
-
-export const DEFAULT_DEPTH_LOOK: DepthLook = { colormap: "turbo", near: null, far: null }
-export const DEPTH_COLORMAPS = ["turbo", "magma", "plasma", "memworld", "grayscale"]
+import type { DepthLook } from "./depthLook.ts"
 
 /** Raw units → meters: 16UC1 is millimetres, 32FC1 meters; anything else (mono16) is treated as millimetres. */
 export const depthScale = (encoding: string) => encoding === "32FC1" ? 1 : 0.001

@@ -2,7 +2,7 @@
 // send a target), the end effector (hold to move along / about an axis), the gripper, and home. Everything is sent by
 // core/arm.ts on the topics core/armTopics.ts found; a section whose input isn't running says so instead.
 import { useState } from "react"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
 import { isGripperJoint } from "../core/armTopics.ts"
 import type { ArmControl, Joint } from "../core/arm.ts"
@@ -60,7 +60,7 @@ function GripperRow({ arm, armed, topic, label, openKey, closeKey, value }: { ar
 
 const EE_LABELS: Record<EeAxis, string> = { x: "X", y: "Y", z: "Z", roll: "Roll", pitch: "Pitch", yaw: "Yaw" }
 
-export function ArmPanel({ app }: { app: ViewerApp }) {
+export function ArmPanel({ app }: { app: PageApp }) {
     const arm = app.arm
     const drive = useStore(app.drive.state)
     const state = useStore(arm.state)

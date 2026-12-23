@@ -5,7 +5,7 @@
 import { later } from "./later.tsx"
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
-import type { ViewerApp } from "../core/app.ts"
+import type { PageApp } from "../core/page.ts"
 import { BarChips } from "./BarChips.tsx"
 import { Button, Card } from "dimos-react"
 import { panelTitle } from "./commands.ts"
@@ -29,7 +29,7 @@ import { layoutEditing } from "./phoneLayout.ts"
 /** Where a portrait phone's panel list goes instead of the corner: the column between the thumb sticks (ui/DriveHud.tsx sets it while it's shown). */
 export const panelWheelSlot = new Store<{ element: HTMLElement | null }>({ element: null })
 
-export function PhoneCorners({ app, api }: { app: ViewerApp; api: WorkspaceApi }) {
+export function PhoneCorners({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     const shown = phonePanel(api.arrangement)
     const slot = useStore(panelWheelSlot).element
     const [settings, setSettings] = useState(false)
@@ -96,7 +96,7 @@ export interface ViewTarget {
 }
 
 /** One of each kind of panel (a phone's main view has no header), then every camera stream: a tap shows it, making a camera or plot if there's none. */
-export function PanelList({ app, api, wheel = false, target }: { app: ViewerApp; api: WorkspaceApi; wheel?: boolean; target?: ViewTarget }) {
+export function PanelList({ app, api, wheel = false, target }: { app: PageApp; api: WorkspaceApi; wheel?: boolean; target?: ViewTarget }) {
     const [open, setOpen] = useState(false)
     const button = useRef<HTMLElement>(null)
     const landscape = usePhoneLandscape()
