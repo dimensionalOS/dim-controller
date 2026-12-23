@@ -1,17 +1,26 @@
-// Phone layout when the screen is narrow or the only pointer is a finger.
+// Phone layout when the screen is narrow or the only pointer is a finger, unless the browser was asked for the desktop
+// site ("Desktop site" / "Request Desktop Website"): then the desktop layout, at the width a browser gives a desktop
+// page (index.html drops the viewport's device width and marks <html data-desktop-site>).
 import { useEffect, useState } from "react"
 
-const QUERY = "(max-width: 720px), (pointer: coarse) and (max-width: 1024px)"
+const NARROW = "(max-width: 720px)"
+const TOUCH = "(pointer: coarse) and (max-width: 1024px)"
+
+/** The browser asked for the desktop site on a touch device (index.html decides, before the first layout). */
+export const desktopSite = () => document.documentElement.hasAttribute("data-desktop-site")
+
+/** Phone layout now: a narrow screen, or a finger on a tablet-sized one that didn't ask for the desktop site. */
+export const mobileNow = () => matchMedia(NARROW).matches || (!desktopSite() && matchMedia(TOUCH).matches)
 /** a phone on its side: the main view fills the screen under the thumb sticks (styles.css repeats this query) */
 export const PHONE_LANDSCAPE = "(orientation: landscape) and (max-height: 520px)"
 
 export function useMobile(): boolean {
-    const [mobile, setMobile] = useState(() => matchMedia(QUERY).matches)
+    const [mobile, setMobile] = useState(mobileNow)
     useEffect(() => {
-        const media = matchMedia(QUERY)
-        const onChange = () => setMobile(media.matches)
-        media.addEventListener("change", onChange)
-        return () => media.removeEventListener("change", onChange)
+        const queries = [matchMedia(NARROW), matchMedia(TOUCH)]
+        const onChange = () => setMobile(mobileNow())
+        queries.forEach((media) => media.addEventListener("change", onChange))
+        return () => queries.forEach((media) => media.removeEventListener("change", onChange))
     }, [])
     return mobile
 }

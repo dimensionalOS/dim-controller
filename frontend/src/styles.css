@@ -3,6 +3,7 @@
    /theme.css (every skin's tokens; dimos-react's bundled tokens off Desktop): this file only places and sizes them,
    and every color here is a theme token. */
 :root {
+    --lv-panel-head: 34px; /* a panel header's height (.panel-head) */
     /* the red for STOP, recording and a held drive, in every skin (Portal's --dimos-desktop--primary--fg--danger is amber) */
     --lv-stop: var(--dimos-desktop--shell--close, var(--dimos-desktop--primary--fg--danger));
     --lv-stop-hover: var(--dimos-desktop--shell--close-hover, var(--lv-stop));
@@ -155,7 +156,7 @@ h3.dr-h3 { display: block; margin: 14px 0 6px; }
 .lv-panel.dragging { z-index: 50; opacity: 0.72; box-shadow: var(--dimos-desktop--effect--shadow-lg); border-color: var(--dimos-desktop--primary--fg--accent); transition: none; }
 body.panel-dragging, body.panel-dragging * { cursor: grabbing !important; user-select: none; }
 /* the header: icon + title, a live note, then the same four actions on every panel */
-.panel-head { flex: none; display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 4px 0 10px; cursor: grab; touch-action: none; user-select: none;
+.panel-head { flex: none; display: flex; align-items: center; gap: 8px; height: var(--lv-panel-head); box-sizing: border-box; padding: 0 4px 0 10px; cursor: grab; touch-action: none; user-select: none;
     background: linear-gradient(color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 13%, transparent), color-mix(in srgb, var(--dimos-desktop--primary--fg--normal) 13%, transparent)), var(--dimos-desktop--shell--backdrop, var(--dimos-desktop--overlay--card));
     border-bottom: 1px solid var(--dimos-desktop--line--strong); } /* a step lighter than the body over a skin's backdrop (Research: frosted photo) */
 .lv-panel.collapsed > .panel-head { border-bottom: 0; }
@@ -223,10 +224,13 @@ html[data-corners="sharp"] .panel-head::before { top: 0; bottom: 0; } /* sharp c
 .ws-empty-note { text-align: center; max-width: 360px; padding: 16px; color: var(--dimos-desktop--primary--fg--muted); }
 .ws-empty-note p { margin: 4px 0; }
 .stage-message { position: absolute; z-index: 8; pointer-events: none; }
-/* the one-line notice (ui/Onboarding.tsx): a small pill at the top of the main view */
+/* the one-line notice (ui/Onboarding.tsx): a small pill at the top of the main view (on a desktop, under its panel's header) */
 .stage-message > .stage-notice { position: absolute; top: calc(10px + var(--side-top)); left: 50%; transform: translateX(-50%); max-width: calc(100% - 120px); box-sizing: border-box;
     padding: 3px 10px; border-radius: 999px; font: 500 11.5px var(--dimos-desktop--font--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     color: var(--dimos-desktop--primary--fg--muted); background: var(--dimos-desktop--overlay--card); border: 1px solid var(--dimos-desktop--line--normal); backdrop-filter: var(--dimos-desktop--effect--blur); }
+.app.desktop .stage-message > .stage-notice { top: calc(var(--lv-panel-head) + 8px); }
+/* a phone: over the mini view (z 17) it would otherwise slip under */
+.app.mobile .stage-message { z-index: 18; }
 .stage-message > .stage-notice.warn { color: var(--dimos-desktop--primary--fg--warn); border-color: var(--dimos-desktop--line--warn); }
 .stage-message > .stage-notice.busy { animation: blink 2s ease-in-out infinite; }
 /* a phone: the rails are drawers over the main view */

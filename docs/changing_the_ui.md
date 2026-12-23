@@ -88,7 +88,10 @@ The `/` palette's commands are built in `ui/useCommands.ts` (`{ id, label, group
 
 ## Phone vs desktop
 
-`useMobile()` (`ui/useMobile.ts`) decides. A phone shows one panel at a time and has no headers: its corner buttons
+`useMobile()` (`ui/useMobile.ts`) decides: a narrow screen, or a finger on a tablet-sized one. A phone whose browser
+was asked for the desktop site gets the desktop page: index.html sees it (the browser says it isn't a phone, but has a
+finger and a phone's screen), drops the viewport's device width so the page is laid out at the browser's desktop width
+and fit to the screen, and marks `<html data-desktop-site>`, which `useMobile()` honors. A phone shows one panel at a time and has no headers: its corner buttons
 are `ui/PhoneCorners.tsx`, its sticks `ui/DriveHud.tsx`. Desktop has rails, floating panels and the bottom bar
 (`ui/TopBar.tsx`). Check both widths. Some phone browsers are old (Chrome 108: no CSS `color-mix()`), so give a plain
 colour before any `color-mix` line.

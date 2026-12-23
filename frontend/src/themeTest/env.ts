@@ -1,6 +1,7 @@
 // The theme-test page's world, set up before any of the app's modules load: a frozen clock, no network (fetch answers
 // from fixed samples, sockets and peers never open) and the backend settings (the layout) of the section asked for
 // (?section=<name>). Imports nothing of the app's, so it runs first.
+import { mobileNow } from "../ui/useMobile.ts"
 import { SECTIONS, type Section, workspaceOf } from "./sections.ts"
 
 /** the frozen wall clock (ms): every Date.now() on the page, and the sample messages' stamps */
@@ -20,8 +21,7 @@ Date.now = () => now
 const params = new URLSearchParams(location.search)
 const wanted = params.get("section") ?? "main"
 export const section: Section = SECTIONS.find((each) => each.name === wanted) ?? SECTIONS[0]
-// ui/useMobile.ts QUERY
-export const mobile = matchMedia("(max-width: 720px), (pointer: coarse) and (max-width: 1024px)").matches
+export const mobile = mobileNow()
 
 // per-viewer conveniences the page keeps in localStorage: a clean, fixed start every load
 try {

@@ -45,6 +45,22 @@
 </script>
 <!-- /dim-app first-paint -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<script>
+    // a phone whose browser was asked for the desktop site (Chrome's "Desktop site", Safari's "Request Desktop Website":
+    // it says it isn't a phone, but has a finger and a phone's screen): the desktop page, laid out at the width the
+    // browser gives a desktop page and fit to the screen, not the phone page stretched (ui/useMobile.ts). 720 is the
+    // phone layout's width there; a tablet (which asks for the desktop site by default) keeps its layout.
+    try {
+        const agent = navigator.userAgentData
+        const phoneBrowser = agent ? agent.mobile : /Mobi|Android|iPhone|iPod/.test(navigator.userAgent)
+        if (!phoneBrowser && navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) <= 720) {
+            document.documentElement.setAttribute("data-desktop-site", "")
+            document.querySelector('meta[name="viewport"]').setAttribute("content", "viewport-fit=cover")
+        }
+    } catch {
+        // no navigator details: the usual layout
+    }
+</script>
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" content="#06090f" /> <!-- theme-ok: first frame only: App.tsx sets it to the theme's page color once the theme loads -->
 <title>Controller · DimOS</title>
