@@ -57,7 +57,7 @@ declare global {
 export function App({ core }: { core?: DriveCore }) {
     const host = useRef<HTMLDivElement>(null)
     // the page needs nothing from the network or three.js: it's here on the first render
-    const [page] = useState(() => new PageApp(core))
+    const page = pageOf(core)
     const [scene, setScene] = useState<{ module: SceneModule; app: ViewerApp } | { error: string } | null>(null)
     const app = scene && "app" in scene ? scene.app : null
     const mobile = useMobile()
@@ -146,6 +146,14 @@ export function App({ core }: { core?: DriveCore }) {
     )
 }
 
+
+let made: PageApp | null = null
+
+/** The page, made once: a render React throws away (one that suspended) must not make a second one, with its own subscriptions and polls. */
+function pageOf(core?: DriveCore): PageApp {
+    made ??= new PageApp(core)
+    return made
+}
 
 /** Nothing in the main view: "Add a panel", and, with no panels at all, an arrow down to the Settings button that adds one (a phone: its panel list). */
 function EmptyStage({ mobile, noPanels }: { mobile: boolean; noPanels: boolean }) {

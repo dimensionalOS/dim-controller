@@ -35,8 +35,6 @@ const desktopUrl = (path: string) => new URL(`../../${path}`, location.href)
 
 export class RunWatch {
     readonly state = new Store<RunState>(lastKnown<RunState>("runs") ?? { known: false, desktop: false, dimosInstalled: null, running: [], starting: null, runId: null, blueprints: {} })
-    /** how many answers have come in (0: the state is still this browser's last-known one) */
-    answers = 0
     #pending: Promise<void> | null = null
     #again = false
     #blueprints = new Map<string, Module[]>()
@@ -115,12 +113,10 @@ export class RunWatch {
                 await Promise.all([...running].map(async (name) => [name, await this.#modulesOf(name).catch(() => null)] as const)),
             )
             const runId = active.running && typeof active.runId === "string" && active.runId ? active.runId : null
-            this.answers++
             this.state.set({ known: true, desktop: true, dimosInstalled, running: [...running], starting, runId, domain: saidDomain(active), blueprints })
             remember("runs", this.state.get())
         } catch {
             // no Desktop dimos API here (dev server, remote robot): the profile's list and the bridge are enough
-            this.answers++
             this.state.update({ known: true, desktop: false, dimosInstalled, runId: null, domain: undefined })
         }
     }

@@ -1,7 +1,8 @@
 //! index.html with the answers the page starts from in it, as JSON (`<script type="application/json" id="startup">`,
 //! first in `<head>`), so a phone gets them in the one request it already makes instead of a round trip each: this
-//! server's settings, action buttons, annotations and snapshots, and from Desktop on this machine (loopback) what runs, dimos's info, the running
-//! modules' RPCs, the robots, Desktop's settings and each running blueprint's modules. They're asked all at once; one
+//! server's settings, action buttons, annotations and snapshots, and from Desktop on this machine (loopback) what runs
+//! (without its launch log, which the page doesn't read), dimos's info, the running modules' RPCs and each running
+//! blueprint's modules. They're asked all at once; one
 //! that fails is left out and the page asks for it itself (frontend/src/core/earlyFetch.ts). The only bounds are the page
 //! request's own (the browser dropping it drops these asks) and desktop.rs's on reaching Desktop. The service worker's
 //! copy of the page asks with `x-controller-shell` and gets the file as it is: answers in it would be stale.
@@ -14,12 +15,7 @@ use serde_json::{Map, Value};
 use std::path::Path;
 
 /// Desktop paths asked for at once (what runs is asked for first of all: the running blueprints' modules follow it)
-const DESKTOP: [&str; 4] = [
-    "gateways/dimos/info",
-    "gateways/dimos/active/modules",
-    "gateways/dimos/catalog/robots",
-    "gateways/desktop/settings",
-];
+const DESKTOP: [&str; 2] = ["gateways/dimos/info", "gateways/dimos/active/modules"];
 const ACTIVE: &str = "gateways/dimos/active";
 
 pub async fn index(frontend: &Path, State(api): State<Api>, headers: HeaderMap) -> Response {
@@ -64,6 +60,11 @@ async fn answers(api: &Api) -> Map<String, Value> {
         names.dedup();
         let paths = names.iter().map(|name| format!("gateways/dimos/catalog/blueprints/{}?fields=modules", encode_component(name)));
         let mut asked = join_all(paths.map(get)).await;
+        let mut active = active;
+        // the launch's log: the page never reads it, and it's most of the answer
+        if let Some(launch) = active.get_mut("launch").and_then(Value::as_object_mut) {
+            launch.remove("output");
+        }
         asked.push((Some(active), ACTIVE.to_string()));
         asked
     };

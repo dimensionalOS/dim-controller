@@ -2,7 +2,6 @@
 // jog, the robot type, what runs, the link watch and Reconnect. main.tsx makes it before the rest of the page has loaded,
 // so the keys drive while the 3D view and the panels (core/app.ts, its own chunk) are still on their way; ViewerApp
 // then takes this same one over.
-import { earlyFetch } from "./earlyFetch.ts"
 import { Connection, dimosKey } from "./transport.ts"
 import { zenohKey } from "./cmdvel.ts"
 import { feedBattery } from "./batteryFeed.ts"
@@ -15,8 +14,7 @@ import { persistentStore, Store } from "./store.ts"
 import { profileFor } from "../profile/index.ts"
 import type { RobotProfile, RobotType } from "../profile/types.ts"
 import { checkLink, DEFAULT_MAX_LATENCY_MS, LINK_CHECK_MS, maxLatencyOf } from "./linkWatch.ts"
-import type { ResolvedType, RobotsAnswer } from "./robotType.ts"
-import { robotsAnswer } from "./robotType.ts"
+import type { ResolvedType } from "./robotType.ts"
 
 export interface ViewSettings {
     /** the robot type picked in Settings (a RobotType), "" = auto (core/robotType.ts) */
@@ -67,7 +65,6 @@ export class DriveCore {
     /** called when the profile changes (ViewerApp's layers and framing follow it) */
     readonly profileChanged = new Set<(profile: RobotProfile) => void>()
     #profile: RobotProfile
-    #robots: RobotsAnswer | null = null
 
     constructor() {
         const first = this.#resolve()
@@ -87,21 +84,10 @@ export class DriveCore {
         this.connection.status.subscribe(() => this.#updateDriveCandidates())
         this.connection.followRun(() => this.runs.state.get())
         this.connection.start()
-        // the robots are asked for now, alongside what runs (not once it's known: a round trip later), and again when what runs
-        // changes after that first answer (the robots' first answer is from the same moment)
-        let running = JSON.stringify(this.runs.state.get().running)
         this.runs.state.subscribe(() => {
             this.#updateDriveCandidates()
             this.#updateRobot()
-            const now = JSON.stringify(this.runs.state.get().running)
-            if (now !== running) {
-                running = now
-                if (this.runs.answers > 1) {
-                    this.#loadRobots()
-                }
-            }
         })
-        this.#loadRobots()
         this.runs.start()
         setInterval(() => this.#checkLink(), LINK_CHECK_MS)
         this.connection.status.subscribe(() => this.#updateRobot())
@@ -157,7 +143,7 @@ export class DriveCore {
     }
 
     /** Always the wheeled base's controls (Jeff 10-26: no format picker; drones come later). The auto-detection
-     * (core/robotType.ts resolveType) stays for when more formats return. */
+     * (core/robotType.ts resolveType) stays for when more formats return, with the robots catalog asked for again then. */
     #resolve(): ResolvedType {
         return { type: "wheeled", reason: "the wheeled base controls" }
     }
@@ -177,20 +163,6 @@ export class DriveCore {
         if (this.settings.get().robot !== resolved.type && typeof location !== "undefined") {
             this.settings.update({ robot: resolved.type })
         }
-    }
-
-    /** robots.json's types (the dimos gateway's catalog/robots) and Desktop's default robot (its settings), again whenever what runs changes. */
-    #loadRobots() {
-        const json = (path: string) => earlyFetch(new URL(`../../${path}`, location.href)).then((response) => (response.ok ? response.json() : null)).catch(() => null)
-        Promise.all([json("gateways/dimos/catalog/robots"), json("gateways/desktop/settings")])
-            .then(([catalog, settings]) => robotsAnswer(catalog, settings))
-            .then((answer: RobotsAnswer | null) => {
-                if (answer && JSON.stringify(answer) !== JSON.stringify(this.#robots)) {
-                    this.#robots = answer
-                    this.#updateRobot()
-                }
-            })
-            .catch(() => {})
     }
 
     #updateDriveCandidates() {

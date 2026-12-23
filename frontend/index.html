@@ -61,7 +61,22 @@
         } catch {
             // storage unavailable: Portal
         }
-        document.write('<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme>')
+        // (the Controller's own addition) theme.css is revalidated on every load, a round trip before the first frame: with
+        // this browser's copy of it (kept from the last load) the page paints at once and the fresh one replaces the copy
+        // as it arrives, without holding up that frame
+        let copy = null
+        try {
+            copy = localStorage.getItem("lv.themeCss")
+        } catch {
+            // storage unavailable: theme.css as it comes
+        }
+        const keep = "try { localStorage.setItem('lv.themeCss', [...this.sheet.cssRules].map((rule) => rule.cssText).join('\\n')) } catch {}"
+        if (copy) {
+            document.write("<style data-dim-desktop-theme-copy>" + copy.replace(/<\//g, "<\\/") + "</style>")
+            document.write(`<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme media="print" onload="this.media = 'all'; document.querySelector('style[data-dim-desktop-theme-copy]')?.remove(); ${keep}">`)
+        } else {
+            document.write(`<link rel="stylesheet" href="/theme.css" data-dim-desktop-theme onload="${keep}">`)
+        }
     }
 </script>
 <!-- /dim-app first-paint -->
