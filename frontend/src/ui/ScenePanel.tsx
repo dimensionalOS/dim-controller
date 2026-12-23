@@ -111,7 +111,7 @@ export function ScenePanel({ host, app, onTf }: { host: RefObject<HTMLDivElement
 /** No point cloud coming in: the drive keys and what they do, so a first look at an empty view teaches the controls. */
 function SceneWaiting({ app }: { app: ViewerApp }) {
     const total = totalRate(useStore(cloudRates))
-    return total.clouds ? null : <div className="scene-waiting"><DriveHint app={app} waiting="Waiting for lidar data." /></div>
+    return total.clouds ? null : <div className="scene-waiting"><DriveHint app={app} waiting="No 3D messages yet." /></div>
 }
 
 /** Settings → View cube: dimos-react's CAD view cube in the top-right corner (click a face, edge or corner to look from there, drag to orbit). */

@@ -1,6 +1,6 @@
 // The 2D map: a workspace panel (ui/Panel.tsx), top-down (north-up: +x right, +y up) with the bus's global map (an
 // accumulated point cloud, as a height heatmap) or any other cloud or occupancy grid, optionally a costmap laid over
-// it, the robot's pose, heading and trail and a scale bar (before any data: "no lidar data on <topic> yet"). View-only: wheel / pinch zoom and drag pan
+// it, the robot's pose, heading and trail and a scale bar (before any data: "no 3D messages on <topic> yet"). View-only: wheel / pinch zoom and drag pan
 // move the picture, never the robot. It follows a TF frame (base_link unless picked) until the viewer pans; a zoom keeps
 // following, re-center (or a double-click) resumes it. Like the 3D view's layers, it keeps each topic's last message for
 // the page's life (a collapse, a reopen or a topic missing from discovery never blanks it). Redrawn only when something
@@ -107,7 +107,7 @@ const topicName = (other: Topic) => `${other.name}${isGridTopic(other) ? "" : " 
  */
 export function MapChoiceFields({ app, frames }: { app: ViewerApp; frames: string[] }) {
     const { layout, topic, overlay, candidates, grids } = useMapTopics(app)
-    const label = topic ? topicName(topic) : layout.source === "costmap" ? "no costmap on the bus" : "no lidar map on the bus"
+    const label = topic ? topicName(topic) : layout.source === "costmap" ? "no costmap on the bus" : "no 3D messages on the bus"
     return (
         <>
             <div className="map-setting">
@@ -262,7 +262,7 @@ interface MapStatus {
 }
 
 /** before the first message: what the map is listening to */
-const emptyText = (topic: Topic) => isGridTopic(topic) ? `no costmap data on ${topic.name} yet` : `no lidar data on ${topic.name} yet`
+const emptyText = (topic: Topic) => isGridTopic(topic) ? `no costmap data on ${topic.name} yet` : `no 3D messages on ${topic.name} yet`
 
 interface Palette {
     background: Rgba
@@ -661,7 +661,7 @@ class MapRenderer {
     #report() {
         const base = this.#base, overlay = this.#overlay
         const info = [base?.info, overlay?.info && `+ ${overlay.topic.name} ${overlay.info}`].filter(Boolean).join(" · ")
-        const none = this.#source === "costmap" ? "no costmap data yet: no costmap (occupancy grid) on the bus" : "no lidar data yet: no point cloud on the bus"
+        const none = this.#source === "costmap" ? "no costmap data yet: no costmap (occupancy grid) on the bus" : "no 3D messages yet: no point cloud on the bus"
         const problem = !base ? none : base.problem || overlay?.problem || ""
         this.events.onStatus({ info, problem, empty: !base || base.empty })
     }

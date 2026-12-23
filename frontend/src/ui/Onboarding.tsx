@@ -59,7 +59,7 @@ export function useOnboarding(app: ViewerApp): Onboarding {
     // nothing Desktop started, but robot data is flowing: a blueprint run from a terminal (dimos run)
     const outside = runs.running.length === 0 && connection.topics.some((topic) => !/^\/rpc\b|^\/dimos\//.test(topic.name))
     if (runs.running.length === 0 && !outside) {
-        return { blocksDriving: true, message: { testId: "onboard-no-blueprint", text: isArm ? "No arm blueprint running" : "No blueprint running" } }
+        return { blocksDriving: true, message: { testId: "onboard-no-blueprint", text: "Engine not started" } }
     }
     const names = runs.running.join(", ")
     // an arm, and nothing running takes an arm command (joint_command, ee_twist_command, gripper_command)

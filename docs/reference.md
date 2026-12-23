@@ -138,7 +138,7 @@ camera also lets go while the browser tab is hidden; a 3D projection of the same
 own in-panel buttons (a camera's topic tabs and gear, the 3D view's follow and point clouds, the map's cog and follow)
 show while it's hovered (on touch, for a few seconds after a tap on it). The map's choices sit behind its cog and in
 Settings → Map (the same setting): what it shows (the lidar map, or a costmap when one is on the bus; with nothing yet,
-"no lidar data on <topic> yet" / "no costmap data on <topic> yet"), which topic, a costmap overlay on the lidar map,
+"no 3D messages on <topic> yet" / "no costmap data on <topic> yet"), which topic, a costmap overlay on the lidar map,
 and the followed frame, and the 3D view's
 follow frame in Settings → 3D view. Drag a header into a rail (it goes in at the
 pointer's height), onto the main view's middle (swap), or anywhere else to float; a floating panel's edges snap to the
