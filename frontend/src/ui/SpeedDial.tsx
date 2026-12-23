@@ -1,7 +1,8 @@
 // A phone's speed under each thumb stick as a dial: a small knob with ticks around it. A drag left or right turns it
 // (down or up, in Settings' 0.05 steps, never below 0.05 and with no top), showing the speed big in the middle of the
-// screen while the finger is down (driving in mph and kph, turning in degrees a second); a tap only says how to use it. Faint while idle, like the rest of the HUD.
-import { type CSSProperties, useEffect, useRef, useState } from "react"
+// screen while the finger is down (driving in mph and kph, turning in degrees a second); a tap only says how to use it, in
+// a bubble over the dial itself, gone with the next touch or after HINT_MS. Faint while idle, like the rest of the HUD.
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import type { PageApp } from "../core/page.ts"
 import { useStore } from "../core/store.ts"
@@ -34,6 +35,8 @@ export function SpeedDial({ app, kind }: { app: PageApp; kind: "drive" | "turn" 
     const unit = kind === "drive" ? "m/s" : "rad/s"
     const set = (next: number) => app.drive.settings.update(kind === "drive" ? { linear: snap(next) } : { angular: snap(next) })
     const drag = useRef<{ pointer: number; x: number; start: number; moved: boolean } | null>(null)
+    const dial = useRef<HTMLDivElement>(null)
+    const bubble = useRef<HTMLDivElement>(null)
     // what shows over the screen: the hint after a tap, the big number while turning (and a moment after)
     const [shown, setShown] = useState<{ what: "hint" | "value"; until: number; held: boolean } | null>(null)
     useEffect(() => {
@@ -41,7 +44,28 @@ export function SpeedDial({ app, kind }: { app: PageApp; kind: "drive" | "turn" 
             return
         }
         const timer = setTimeout(() => setShown(null), Math.max(0, shown.until - performance.now()))
-        return () => clearTimeout(timer)
+        // the hint goes with the next touch anywhere, too
+        const touched = () => setShown((now) => now?.what === "hint" ? null : now)
+        if (shown.what === "hint") {
+            addEventListener("pointerdown", touched, true)
+        }
+        return () => {
+            clearTimeout(timer)
+            removeEventListener("pointerdown", touched, true)
+        }
+    }, [shown])
+    // the hint's bubble sits over the dial, centered on it and kept on the screen, the dial's own gap (styles.css) clear of both
+    useLayoutEffect(() => {
+        const element = bubble.current
+        const anchor = dial.current?.getBoundingClientRect()
+        if (!element || !anchor) {
+            return
+        }
+        const margin = parseFloat(getComputedStyle(dial.current!).columnGap) || 0
+        const width = element.offsetWidth
+        const left = Math.min(Math.max(margin, anchor.left + anchor.width / 2 - width / 2), innerWidth - width - margin)
+        element.style.left = `${left}px`
+        element.style.top = `${anchor.top - element.offsetHeight - margin}px`
     }, [shown])
     const label = `${value.toFixed(2)} ${unit}`
     const name = kind === "drive" ? "drive speed" : "turn speed"
@@ -50,6 +74,7 @@ export function SpeedDial({ app, kind }: { app: PageApp; kind: "drive" | "turn" 
     return (
         <>
             <div
+                ref={dial}
                 className={`speed-dial ${shown?.held ? "held" : ""}`}
                 role="slider"
                 tabIndex={0}
@@ -108,11 +133,13 @@ export function SpeedDial({ app, kind }: { app: PageApp; kind: "drive" | "turn" 
                 <span className="speed-dial-knob"><span className="speed-dial-mark" /></span>
                 <span className="speed-dial-value">{value.toFixed(2)}</span>
             </div>
-            {shown && createPortal(
+            {shown?.what === "hint" && createPortal(
+                <div ref={bubble} key="hint" className="speed-dial-bubble fading" role="status" data-testid={`speed-dial-hint-${kind}`}>← drag for {name} →</div>,
+                document.body,
+            )}
+            {shown?.what === "value" && createPortal(
                 <div key={`${shown.what}-${shown.held}`} className={`speed-dial-overlay ${shown.what} ${shown.held ? "held" : "fading"}`} aria-live="polite">
-                    {shown.what === "hint"
-                        ? <span>← drag for {name} →</span>
-                        : (
+                    {(
                             <>
                                 <span className="speed-dial-title">{kind === "drive" ? "driving speed" : "turning speed"}</span>
                                 {kind === "drive"

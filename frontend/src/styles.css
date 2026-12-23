@@ -1585,13 +1585,15 @@ html[data-dr-square] .speed-dial-knob { border-radius: 50% !important; }
 .speed-dial-overlay.value .speed-dial-title { flex: 1 0 100%; text-align: center; font: 700 24px var(--dimos-desktop--font--body); letter-spacing: 0.04em; color: var(--dimos-desktop--primary--fg--normal); }
 .speed-dial-overlay.value b { font: 700 64px/1 var(--dimos-desktop--font--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .speed-dial-overlay.value span { font: 600 20px var(--dimos-desktop--font--body); color: var(--dimos-desktop--primary--fg--muted); }
-.speed-dial-overlay.hint span { padding: 8px 16px; border-radius: 999px; font: 600 15px var(--dimos-desktop--font--body); text-shadow: none;
-    background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 75%, transparent); backdrop-filter: var(--dimos-desktop--effect--blur); }
+/* a tap's hint: a bubble over the dial (SpeedDial.tsx places it) */
+.speed-dial-bubble { position: fixed; z-index: 40; pointer-events: none; white-space: nowrap; padding: 6px 12px; border-radius: 999px; font: 600 13px var(--dimos-desktop--font--body);
+    color: var(--dimos-desktop--primary--fg--normal); background: var(--dimos-desktop--overlay--card); background: color-mix(in srgb, var(--dimos-desktop--overlay--card) 85%, transparent);
+    backdrop-filter: var(--dimos-desktop--effect--blur); box-shadow: var(--dimos-desktop--effect--shadow-md); }
+.speed-dial-bubble.fading { animation: speed-dial-fade 3s ease-in forwards; } /* as long as SpeedDial.tsx HINT_MS */
 .speed-dial-overlay.held { animation: mini-fade-in 0.12s ease-out; }
 .speed-dial-overlay.fading { animation: speed-dial-fade 1.2s ease-in forwards; }
-.speed-dial-overlay.hint.fading { animation-duration: 3s; } /* the hint stays up as long as SpeedDial.tsx HINT_MS */
 @keyframes speed-dial-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .speed-dial-knob { transition: none; } .speed-dial-overlay { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .speed-dial-knob { transition: none; } .speed-dial-overlay, .speed-dial-bubble { animation: none !important; } }
 
 /* ── Customize layout (ui/LayoutEditor.tsx): a sheet over the whole screen, a dashed outline on everything that drags ── */
 .layout-editor { position: fixed; inset: 0; z-index: 60; touch-action: none; background: color-mix(in srgb, var(--dimos-desktop--primary--bg--page) 25%, transparent);
