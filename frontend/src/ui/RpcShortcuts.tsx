@@ -5,7 +5,7 @@
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react"
 import { useStore } from "../core/store.ts"
 import { callRpc, moduleHues, type RpcButton, rpcButtons } from "../core/rpcButtons.ts"
-import { fromFraction, layoutEditing, orientationNow, phoneLayout, placedHome, type PlacedRpc, rpcChoices, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
+import { fromFraction, layoutEditing, rpcListBox, orientationNow, phoneLayout, placedHome, type PlacedRpc, rpcChoices, rpcColor, rpcHistory, rpcKey } from "./phoneLayout.ts"
 
 /** how long a pressed button shows how its call went */
 const OUTCOME_MS = 1500
@@ -53,14 +53,29 @@ export function RpcList() {
         }
     }
     useLayoutEffect(() => {
-        check()
         const element = list.current
+        // where it is, for the mini view to start beside it (ui/phoneLayout.ts miniHome), in the page's coordinates
+        const publish = () => {
+            const box = element?.getBoundingClientRect()
+            const page = element?.closest(".app")?.getBoundingClientRect()
+            const rect = box && page ? { x: box.x - page.x, y: box.y - page.y, width: box.width, height: box.height } : null
+            if (JSON.stringify(rect) !== JSON.stringify(rpcListBox.get().rect)) {
+                rpcListBox.set({ rect })
+            }
+        }
+        const changed = () => (check(), publish())
+        changed()
         if (!element) {
             return
         }
-        const observer = new ResizeObserver(check)
+        const observer = new ResizeObserver(changed)
         observer.observe(element)
-        return () => observer.disconnect()
+        addEventListener("resize", changed)
+        return () => {
+            observer.disconnect()
+            removeEventListener("resize", changed)
+            rpcListBox.set({ rect: null })
+        }
     }, [items.length])
     if (!items.length) {
         return null

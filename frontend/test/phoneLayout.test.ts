@@ -1,7 +1,7 @@
 // A phone's own layout (ui/phoneLayout.ts): the mini view's box kept on screen, places as fractions, saved state made
 // safe, the moves as CSS per orientation, and the pressed-RPC history.
 import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1"
-import { addToHistory, boxAround, fromFraction, layoutCss, normalizeLayout, normalizeMini, RPC_HISTORY_MAX, toFraction } from "../src/ui/phoneLayout.ts"
+import { addToHistory, boxAround, fromFraction, layoutCss, MINI_HOME, miniHome, normalizeLayout, normalizeMini, RPC_HISTORY_MAX, toFraction } from "../src/ui/phoneLayout.ts"
 
 const screen = { x: 6, y: 40, width: 378, height: 780 }
 
@@ -55,4 +55,14 @@ Deno.test("a phone lays out the mini view's panel in its box, live, and never th
     assertEquals(layout.slots.scene, { rect, zone: "float", collapsed: false, hidden: false, mini: true })
     assertEquals(layout.slots["camera:1"].zone, "stage")
     assertEquals(layoutWorkspace(arrangement, phone, { hide: [] }, { id: "camera:1", rect }).slots["camera:1"].zone, "stage")
+})
+
+Deno.test("mini view home: on its side, just right of the RPC list (the room's margin between), else MINI_HOME", () => {
+    const bounds = { x: 6, y: 48, width: 628, height: 300 }
+    const size = { width: 136, height: 102 }
+    const list = { x: 12, y: 80, width: 140, height: 120 }
+    const beside = miniHome("landscape", bounds, size, list)
+    assertEquals(beside.x - size.width / 2, list.x + list.width + bounds.x)
+    assertEquals(miniHome("landscape", bounds, size, null), fromFraction(MINI_HOME.landscape, bounds))
+    assertEquals(miniHome("portrait", bounds, size, list), fromFraction(MINI_HOME.portrait, bounds))
 })

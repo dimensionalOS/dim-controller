@@ -9,7 +9,7 @@ import { useStore } from "../core/store.ts"
 import { Icon } from "./icons.tsx"
 import { DRAG_SLOP } from "./panelDrag.ts"
 import { PanelList } from "./PhoneCorners.tsx"
-import { boxAround, fromFraction, MINI_HOME, miniSlot, miniView, orientationNow, type Point, toFraction } from "./phoneLayout.ts"
+import { boxAround, fromFraction, miniHome, miniSlot, miniView, orientationNow, type Point, rpcListBox, toFraction } from "./phoneLayout.ts"
 import { kindOf } from "./panelCatalog.ts"
 import { addCameraPanel, cameraLayout, cameraPanels, showCameraTopic } from "./CameraPanels.tsx"
 import { isImage, pickDefault } from "../core/cameraChoice.ts"
@@ -127,10 +127,12 @@ export function MiniView({ app, api }: { app: PageApp; api: WorkspaceApi }) {
     // opened by itself (never closed with ×) it waits as the diamond until it has something other than the main view to show
     const showing = state.open && (state.dismissed || (!!state.id && state.id !== main && api.ids.includes(state.id)))
 
-    const center = bounds ? fromFraction(state.at[orientation] ?? MINI_HOME[orientation], bounds) : null
     // laid out at its small size always; grown is a scale (and a shift to stay on screen) of that box, so the panel inside
     // never re-lays out
     const size = bounds ? (showing ? miniSize(bounds, false) : { width: DIAMOND, height: DIAMOND }) : null
+    const rpcList = useStore(rpcListBox).rect
+    const saved = state.at[orientation]
+    const center = bounds && size ? (saved ? fromFraction(saved, bounds) : miniHome(orientation, bounds, size, rpcList)) : null
     const rect = bounds && center && size ? boxAround(center, size, bounds) : null
     const grownRect = bounds && center && rect && showing && grown ? boxAround(center, miniSize(bounds, true), bounds) : null
     const scale = grownRect && rect ? grownRect.width / rect.width : 1

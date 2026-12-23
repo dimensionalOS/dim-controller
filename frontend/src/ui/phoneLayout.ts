@@ -43,9 +43,23 @@ export interface MiniState {
 }
 
 export const MINI_KEY = "lv.phone.mini"
-/** where the diamond starts: upright, at the right under the top buttons; on its side, up and right of the RPC buttons over
- * the left stick, so its picture doesn't cover them (the wheel is over the right stick) */
-export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.34, y: 0.3 } }
+/** where the diamond starts: upright, at the right under the top buttons; on its side, over the left stick (the wheel is over the right one) */
+export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.12, y: 0.3 } }
+
+/** the RPC buttons' list between the sticks (ui/RpcShortcuts.tsx RpcList), in the page's coordinates; null: not shown */
+export const rpcListBox = new Store<{ rect: Rect | null }>({ rect: null })
+
+/**
+ * The mini view's center until it's dragged: MINI_HOME, except on its side with the RPC list shown, where the list sits
+ * over the left stick too: then just right of the list, as far from it as the room's own margin from the page's edge.
+ */
+export function miniHome(orientation: Orientation, bounds: Rect, size: { width: number; height: number }, rpcList: Rect | null): Point {
+    const home = fromFraction(MINI_HOME[orientation], bounds)
+    if (orientation !== "landscape" || !rpcList) {
+        return home
+    }
+    return { x: Math.max(home.x, rpcList.x + rpcList.width + bounds.x + size.width / 2), y: home.y }
+}
 
 /** a placed RPC button's height and the gap under it (styles.css .rpc-placed: 36px tall) */
 const PLACED_ROW_PX = 44
