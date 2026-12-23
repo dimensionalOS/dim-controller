@@ -6,6 +6,7 @@ import { defineConfig } from "vite"
 import { esmFetch } from "./tools/esm_fetch.ts"
 import { precompress } from "./tools/precompress.ts"
 import { startupChunks } from "./tools/startup_chunks.ts"
+import { serviceWorker } from "./tools/service_worker.ts"
 
 // served at /apps/<name>/, so every asset URL is relative; the dev server forwards the gateway and the backend to a
 // running Desktop (DESKTOP_URL, default 7077) and to this app's own server through it
@@ -18,8 +19,9 @@ const dimosReact = Object.fromEntries(Object.entries(imports).filter(([name]) =>
 
 export default defineConfig({
     base: "./",
-    // dimos-react's source is fetched at build (tools/esm_fetch.ts); every text file gets a .br and .gz copy (tools/precompress.ts)
-    plugins: [esmFetch(dimosReact), react(), precompress()],
+    // dimos-react's source is fetched at build (tools/esm_fetch.ts); the build's service worker, sw.js (tools/service_worker.ts);
+    // every text file gets a .br and .gz copy (tools/precompress.ts)
+    plugins: [esmFetch(dimosReact), react(), serviceWorker(), precompress()],
     server: {
         proxy: {
             // Desktop tells which app a connection is from by its Referer: this page's, as if served at /apps/<name>/

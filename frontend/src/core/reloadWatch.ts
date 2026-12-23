@@ -1,6 +1,8 @@
 // Reloads open pages on request: whoever patches a robot's page (controller_hotpatch) writes reload.json ({"id": ...}) next
 // to it, and every open page reloads once it sees an id it didn't start with. No reload.json (dev, or an rsync that
-// removed it) reads as id "", so writing one later still counts as a change.
+// removed it) reads as id "", so writing one later still counts as a change. The reload goes through the service worker
+// (core/serviceWorker.ts), which would otherwise hand back the build it has.
+import { reloadToLatest } from "./serviceWorker.ts"
 const CHECK_MS = 3000
 
 export function watchReload() {
@@ -12,7 +14,7 @@ export function watchReload() {
             if (current === null) {
                 current = id
             } else if (id !== current && id !== "") {
-                location.reload()
+                reloadToLatest()
             }
             current = id
         } catch {

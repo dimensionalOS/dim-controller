@@ -1,16 +1,21 @@
 import { createRoot } from "react-dom/client"
 import { PageCrash } from "./ui/Unavailable.tsx"
 import { lazy, Suspense } from "react"
-import { AppProvider, Button } from "dimos-react"
+import { AppProvider, Button, toast } from "dimos-react"
 import "./styles.css"
 import { loadSettings } from "./core/store.ts"
 import { watchReload } from "./core/reloadWatch.ts"
+import { startServiceWorker } from "./core/serviceWorker.ts"
 import { DriveCore } from "./core/driveCore.ts"
 import { BootShell } from "./ui/BootShell.tsx"
 import { runningRun, startDomain, startNamespace } from "./core/namespace.ts"
 import { pageChunkLoaded, reloadOnceForPageChunk } from "./core/pageChunk.ts"
 
 watchReload()
+// first, so a new build an earlier load found is switched to before the page starts driving (core/serviceWorker.ts)
+startServiceWorker((apply) =>
+    toast({ id: "page-updated", title: "Controller updated", message: "Reload to use the new version.", durationMs: 0, action: { label: "Reload", onClick: apply } })
+)
 
 // the 3D view and the panels (three.js, every layer type) are their own chunk, asked for now, alongside the settings: until
 // it's here the bar's STOP, the link and the keys already drive (ui/BootShell.tsx), through the same core it then takes over

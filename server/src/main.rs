@@ -102,7 +102,8 @@ fn settings_file() -> Option<PathBuf> {
 }
 
 /// The page itself is always revalidated: it names the hashed assets of its build, and the nix store's 1970 mtimes
-/// otherwise let a browser keep an old page (and the old app) for good after an update. Vite's assets/ are named by
+/// otherwise let a browser keep an old page (and the old app) for good after an update. So is its service worker
+/// (sw.js, whose bytes change with every build: that's how a browser learns of one). Vite's assets/ are named by
 /// their content hash, so a browser keeps those for good without asking again (a new build names new files).
 async fn revalidate_html(
     uri: axum::http::Uri,
@@ -120,7 +121,7 @@ async fn revalidate_html(
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.starts_with("text/html"));
-    if html {
+    if html || uri.path().ends_with("/sw.js") {
         response.headers_mut().insert(
             axum::http::header::CACHE_CONTROL,
             axum::http::HeaderValue::from_static("no-cache"),
