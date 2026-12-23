@@ -1,6 +1,6 @@
 // nav_msgs.Odometry, geometry_msgs.PoseStamped / PoseWithCovarianceStamped: the pose as axes, and the path it
 // has driven, kept in the fixed frame (bounded, configurable length; a jump leaves a gap instead of a streak).
-import * as THREE from "three"
+import { AxesHelper, Euler, Group, Matrix4, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { poseMatrix, subscribeDecoded, placeMatrix } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -27,15 +27,15 @@ export interface PoseSettings {
 const MIN_STEP = 0.02
 
 class PoseLayer {
-    readonly root = new THREE.Group()
-    #axes: THREE.AxesHelper
+    readonly root = new Group()
+    #axes: AxesHelper
     #trail: FatLines
     #stop: () => void
-    #pose: THREE.Matrix4 | null = null
+    #pose: Matrix4 | null = null
     #frame = ""
     /** the latest pose's header stamp (ms): where an Instant placement holds it */
     #stamp: number | null = null
-    #last: THREE.Vector3 | null = null
+    #last: Vector3 | null = null
     #fixedFrame = ""
     #count = 0
     #since = performance.now()
@@ -43,10 +43,10 @@ class PoseLayer {
     #latency: ReturnType<typeof controlLatency.watch> | null = null
     /** its twist has said something (not all zeros) once: else the velocity is the pose's change */
     #twistFilled = false
-    #previous: { pose: THREE.Matrix4; at: number } | null = null
+    #previous: { pose: Matrix4; at: number } | null = null
 
     constructor(readonly context: LayerContext, readonly topic: Topic, readonly settings: Store<PoseSettings>) {
-        this.#axes = new THREE.AxesHelper(1)
+        this.#axes = new AxesHelper(1)
         this.#axes.matrixAutoUpdate = false
         this.#axes.visible = false
         this.root.add(this.#axes)
@@ -62,7 +62,7 @@ class PoseLayer {
 
     /** the body-frame velocity: the twist, or (a twist never filled in) the pose's change since the last message */
     // deno-lint-ignore no-explicit-any
-    #velocity(message: any, pose: THREE.Matrix4, at: number): Velocity | null {
+    #velocity(message: any, pose: Matrix4, at: number): Velocity | null {
         const twist = message.twist?.twist
         const said = { vx: twist?.linear?.x ?? 0, vy: twist?.linear?.y ?? 0, wz: twist?.angular?.z ?? 0 }
         this.#twistFilled ||= said.vx !== 0 || said.vy !== 0 || said.wz !== 0
@@ -76,8 +76,8 @@ class PoseLayer {
             return null
         }
         const step = previous.pose.clone().invert().multiply(pose)
-        const moved = new THREE.Vector3().setFromMatrixPosition(step)
-        const turned = new THREE.Euler().setFromRotationMatrix(step, "ZYX").z
+        const moved = new Vector3().setFromMatrixPosition(step)
+        const turned = new Euler().setFromRotationMatrix(step, "ZYX").z
         return { vx: moved.x / seconds, vy: moved.y / seconds, wz: turned / seconds }
     }
 
@@ -100,7 +100,7 @@ class PoseLayer {
         const pose = this.topic.type === "nav_msgs.Odometry" ? message.pose?.pose : this.topic.type === "geometry_msgs.PoseWithCovarianceStamped" ? message.pose?.pose : message.pose
         this.#frame = message.header?.frame_id ?? ""
         this.#stamp = stampMsOf(message)
-        this.#pose = poseMatrix(pose, this.#pose ?? new THREE.Matrix4())
+        this.#pose = poseMatrix(pose, this.#pose ?? new Matrix4())
         this.#count++
         if (this.#latency) {
             const now = performance.now()
@@ -116,7 +116,7 @@ class PoseLayer {
         }
         const placed = world.clone().multiply(this.#pose)
         robotPose.report(this.topic.key, placed)
-        const position = new THREE.Vector3().setFromMatrixPosition(placed)
+        const position = new Vector3().setFromMatrixPosition(placed)
         const settings = this.settings.get()
         if (this.#last) {
             const step = position.distanceTo(this.#last)
@@ -147,7 +147,7 @@ class PoseLayer {
             const world = placeMatrix(this.context, this.#frame, frame.fixedFrame, this.#stamp)
             this.#axes.visible = !!world
             if (world) {
-                this.#axes.matrix.multiplyMatrices(world, this.#pose).scale(new THREE.Vector3().setScalar(this.settings.get().axesSize))
+                this.#axes.matrix.multiplyMatrices(world, this.#pose).scale(new Vector3().setScalar(this.settings.get().axesSize))
                 this.context.setStatus({ problem: null, frame: this.#frame })
             }
         }

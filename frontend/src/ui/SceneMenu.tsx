@@ -5,7 +5,8 @@
 // "Go here, facing…" aims first: an arrow from the spot follows the cursor (a drag on touch), and a click sends the spot and
 // that yaw as a PoseStamped on /goal (core/goalPose.ts); Esc or a right click drops it. "Cancel goal" stops the one under way.
 import { useEffect, useRef, useState } from "react"
-import * as THREE from "three"
+import { MathUtils } from "three"
+import type { Vector3 } from "three"
 import type { ViewerApp } from "../core/app.ts"
 import type { LocationLabel } from "../core/labels.ts"
 import { recorder } from "../core/recorder.ts"
@@ -18,7 +19,7 @@ import { Button, Card, TextInput } from "dimos-react"
 interface Menu {
     x: number
     y: number
-    point: THREE.Vector3 | null
+    point: Vector3 | null
     on: string
     near: LocationLabel | null
     /** typing a new label's text, or the one under the cursor's new text */
@@ -26,14 +27,14 @@ interface Menu {
 }
 
 const fmt = (value: number) => value.toFixed(2)
-const degrees = (yaw: number) => Math.round(THREE.MathUtils.radToDeg(yaw))
+const degrees = (yaw: number) => Math.round(MathUtils.radToDeg(yaw))
 
 export function SceneMenu({ app }: { app: ViewerApp }) {
     const [menu, setMenu] = useState<Menu | null>(null)
     const [text, setText] = useState("")
     const [note, setNote] = useState<string | null>(null)
     /** "Go here, facing…" aiming from this spot */
-    const [aiming, setAiming] = useState<{ point: THREE.Vector3; yaw: number } | null>(null)
+    const [aiming, setAiming] = useState<{ point: Vector3; yaw: number } | null>(null)
     const box = useRef<HTMLDivElement>(null)
 
     useEffect(() => {
@@ -161,7 +162,7 @@ export function SceneMenu({ app }: { app: ViewerApp }) {
         }
     }
 
-    const publishClickedPoint = (point: THREE.Vector3) => {
+    const publishClickedPoint = (point: Vector3) => {
         setMenu(null)
         const frame = app.viewer.fixedFrame
         publish("publish clicked_point", [clickedPoint(point, frame)], `Published clicked_point ${fmt(point.x)}, ${fmt(point.y)}, ${fmt(point.z)} (${frame})`)

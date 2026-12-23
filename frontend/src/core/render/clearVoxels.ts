@@ -1,7 +1,8 @@
 // A cloud's "clear" color: every point a see-through box, as the MLS planner's map pages draw voxels (dimos
 // mls_planner/utils/map_pages.py boxes()): 0.96 of the voxel size, Lambert-lit in the theme's voxel grey at 0.28 opacity,
 // no depth writes, one InstancedMesh. The cloud's own points stay (hidden), so leaving clear brings its look back as it was.
-import * as THREE from "three"
+import { BoxGeometry, InstancedMesh, Matrix4, MeshLambertMaterial } from "three"
+import type { Object3D } from "three"
 
 /** map_pages.py's --voxel token, light and dark */
 export const CLEAR_VOXEL_COLOR = { light: "#8fa3b5", dark: "#5f7385" } // theme-ok: no theme var has this color in every theme, so a var would change the look
@@ -14,11 +15,11 @@ export const darkTheme = () => typeof document === "undefined" || document.docum
 export const clearVoxelColor = (dark: boolean) => (dark ? CLEAR_VOXEL_COLOR.dark : CLEAR_VOXEL_COLOR.light)
 
 export class ClearVoxels {
-    readonly material = new THREE.MeshLambertMaterial({ transparent: true, opacity: CLEAR_VOXEL_OPACITY, depthWrite: false })
-    #box = new THREE.BoxGeometry(1, 1, 1)
-    mesh = new THREE.InstancedMesh(this.#box, this.material, 1)
+    readonly material = new MeshLambertMaterial({ transparent: true, opacity: CLEAR_VOXEL_OPACITY, depthWrite: false })
+    #box = new BoxGeometry(1, 1, 1)
+    mesh = new InstancedMesh(this.#box, this.material, 1)
 
-    constructor(readonly parent: THREE.Object3D) {
+    constructor(readonly parent: Object3D) {
         this.mesh.count = 0
         this.mesh.frustumCulled = false
         this.mesh.raycast = () => {}
@@ -36,12 +37,12 @@ export class ClearVoxels {
         if (count > this.mesh.instanceMatrix.count) {
             this.parent.remove(this.mesh)
             this.mesh.dispose()
-            this.mesh = new THREE.InstancedMesh(this.#box, this.material, 2 ** Math.ceil(Math.log2(count)))
+            this.mesh = new InstancedMesh(this.#box, this.material, 2 ** Math.ceil(Math.log2(count)))
             this.mesh.frustumCulled = false
             this.mesh.raycast = () => {}
             this.parent.add(this.mesh)
         }
-        const matrix = new THREE.Matrix4()
+        const matrix = new Matrix4()
         const edge = size * CLEAR_VOXEL_SCALE
         let shown = 0
         for (let index = 0; index < count; index++) {

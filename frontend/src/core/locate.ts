@@ -1,9 +1,9 @@
 // The geometry behind locating an object from a box in the camera image (agent.ts): the floor's height and the
 // front-most object among the lidar points that fall inside the box.
-import type * as THREE from "three"
+import type { Vector3 } from "three"
 
 /** The floor's height near the camera: a low percentile of the points within 5 m (0 without points). */
-export function groundLevel(points: THREE.Vector3[], near: THREE.Vector3): number {
+export function groundLevel(points: Vector3[], near: Vector3): number {
     const heights = points.filter((point) => Math.hypot(point.x - near.x, point.y - near.y) < 5).map((point) => point.z).sort((a, b) => a - b)
     if (heights.length < 20) {
         return 0
@@ -44,7 +44,7 @@ export function nearestCluster<T extends { depth: number }>(hits: T[]): T[] {
 }
 
 /** The object the front of the nearest band belongs to: hits connected (within `radius`) to the band's first 25 cm. */
-export function frontObject<T extends { depth: number; point: THREE.Vector3 }>(hits: T[], radius = 0.15): T[] {
+export function frontObject<T extends { depth: number; point: Vector3 }>(hits: T[], radius = 0.15): T[] {
     const band = nearestCluster(hits)
     if (!band.length) {
         return []

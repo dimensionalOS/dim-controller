@@ -1,6 +1,6 @@
 // vision_msgs.Detection3DArray / Detection3D / BoundingBox3DArray: wireframe boxes with a "class score" label,
 // colored per class so the same kind of object keeps its color.
-import * as THREE from "three"
+import { Group, Matrix4, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { colorFor, placeInFixedFrame, poseMatrix, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -37,7 +37,7 @@ function boxesOf(type: string, message: LcmValue): Box[] {
 }
 
 class BoxLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #lines: FatLines
     #labels = new LabelPool()
     #stop: () => void
@@ -59,8 +59,8 @@ class BoxLayer {
             const boxes = boxesOf(topic.type, message)
             this.#lines.clear()
             this.#labels.begin()
-            const matrix = new THREE.Matrix4()
-            const top = new THREE.Vector3()
+            const matrix = new Matrix4()
+            const top = new Vector3()
             for (const box of boxes) {
                 const color = colorFor(box.className)
                 poseMatrix(box.pose, matrix)

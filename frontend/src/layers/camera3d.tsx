@@ -1,6 +1,7 @@
 // sensor_msgs.Image / CompressedImage in 3D: the camera's frustum, with the live picture on its far plane, placed
 // at the camera's TF frame. Intrinsics come from the matching CameraInfo topic (or a 70° guess without one).
-import * as THREE from "three"
+import { BufferGeometry, DoubleSide, Float32BufferAttribute, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, SRGBColorSpace, Vector3, VideoTexture } from "three"
+import type { Material } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { placeInFixedFrame, subscribeDecoded } from "../core/layers/helpers.ts"
 import { headerFrameId } from "../core/lcm/lcm.ts"
@@ -38,18 +39,18 @@ interface Intrinsics {
 }
 
 // optical (x right, y down, z forward) → body (x forward, y left, z up)
-const OPTICAL_TO_BODY = new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1)
+const OPTICAL_TO_BODY = new Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1)
 
 class Camera3dLayer {
-    readonly root = new THREE.Group()
-    #content = new THREE.Group()
-    #plane: THREE.Mesh<THREE.BufferGeometry, THREE.Material>
-    #video: THREE.MeshBasicMaterial | null = null
+    readonly root = new Group()
+    #content = new Group()
+    #plane: Mesh<BufferGeometry, Material>
+    #video: MeshBasicMaterial | null = null
     #depth: DepthMaterial | null = null
     #depthSize: [number, number] = [0, 0]
     #stopDepth: (() => void) | null = null
     #frustum: FatLines
-    #texture: THREE.VideoTexture | null = null
+    #texture: VideoTexture | null = null
     #frame: string | null = null
     #intrinsics: Intrinsics | null = null
     #infoKey = ""
@@ -72,7 +73,7 @@ class Camera3dLayer {
         if (isDepthTopic(topic)) {
             // depth: a heat map coloured on the GPU, redrawn as each image arrives
             this.#depth = new DepthMaterial()
-            this.#plane = new THREE.Mesh(new THREE.BufferGeometry(), this.#depth.material)
+            this.#plane = new Mesh(new BufferGeometry(), this.#depth.material)
             this.#stopDepth = this.#source.depth.subscribe(() => {
                 const image = this.#source.depth.get().image
                 if (image && this.#depth) {
@@ -83,12 +84,12 @@ class Camera3dLayer {
                 }
             })
         } else {
-            this.#video = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, toneMapped: false })
-            this.#plane = new THREE.Mesh(new THREE.BufferGeometry(), this.#video)
+            this.#video = new MeshBasicMaterial({ side: DoubleSide, transparent: true, toneMapped: false })
+            this.#plane = new Mesh(new BufferGeometry(), this.#video)
             const element = context.video.element(this.#source)
             this.#element = element
-            this.#texture = new THREE.VideoTexture(element)
-            this.#texture.colorSpace = THREE.SRGBColorSpace
+            this.#texture = new VideoTexture(element)
+            this.#texture.colorSpace = SRGBColorSpace
             this.#video.map = this.#texture
             // the view only redraws on demand, so each decoded video frame asks for one
             const onVideoFrame = () => {
@@ -191,14 +192,14 @@ class Camera3dLayer {
         }
         this.#lastShape = shape
         const d = settings.distance
-        const corner = (u: number, v: number) => new THREE.Vector3(((u - intrinsics.cx) / intrinsics.fx) * d, ((v - intrinsics.cy) / intrinsics.fy) * d, d)
+        const corner = (u: number, v: number) => new Vector3(((u - intrinsics.cx) / intrinsics.fx) * d, ((v - intrinsics.cy) / intrinsics.fy) * d, d)
         const [topLeft, topRight, bottomRight, bottomLeft] = [corner(0, 0), corner(intrinsics.width, 0), corner(intrinsics.width, intrinsics.height), corner(0, intrinsics.height)]
         const model = intrinsics.model
         const curved = !!settings.undistort && !!model && !this.#depth
-        const geometry = curved ? curvedPicture(model, d) : new THREE.BufferGeometry()
+        const geometry = curved ? curvedPicture(model, d) : new BufferGeometry()
         if (!curved) {
-            geometry.setAttribute("position", new THREE.Float32BufferAttribute([...topLeft.toArray(), ...topRight.toArray(), ...bottomRight.toArray(), ...bottomLeft.toArray()], 3))
-            geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2))
+            geometry.setAttribute("position", new Float32BufferAttribute([...topLeft.toArray(), ...topRight.toArray(), ...bottomRight.toArray(), ...bottomLeft.toArray()], 3))
+            geometry.setAttribute("uv", new Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2))
             geometry.setIndex([0, 1, 2, 0, 2, 3])
         }
         this.#plane.geometry.dispose()
@@ -220,7 +221,7 @@ class Camera3dLayer {
         this.#frustum.object.visible = settings.frustum
         // an image's frame_id is optical by ROS convention, so auto means optical unless the frame says it's a body frame
         const optical = settings.convention === "optical" || (settings.convention === "auto" && !/(^|_)body(_|$)/i.test(this.#frame ?? ""))
-        this.#content.matrix.copy(optical ? new THREE.Matrix4() : OPTICAL_TO_BODY)
+        this.#content.matrix.copy(optical ? new Matrix4() : OPTICAL_TO_BODY)
         this.#content.matrixWorldNeedsUpdate = true
         this.context.setStatus({ info: `${intrinsics.width}×${intrinsics.height}${this.#intrinsics ? "" : " (no CameraInfo: 70° guess)"} · ${optical ? "optical" : "body"} frame ${this.#frame || "?"}` })
         this.context.viewer.requestRender()
@@ -260,7 +261,7 @@ class Camera3dLayer {
 }
 
 function guess(width: number, height: number): Intrinsics {
-    const fx = width / 2 / Math.tan(THREE.MathUtils.degToRad(70) / 2)
+    const fx = width / 2 / Math.tan(MathUtils.degToRad(70) / 2)
     return { width, height, fx, fy: fx, cx: width / 2, cy: height / 2 }
 }
 

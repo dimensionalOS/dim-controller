@@ -1,6 +1,6 @@
 // Labeled points: visualization_msgs.EntityMarkers (dimos's people/objects/places, JSON after a u32 length, no
 // fingerprint) and geometry_msgs.PointStamped (a clicked point, a goal). A sphere and a text label each.
-import * as THREE from "three"
+import { Color, Group, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { colorFor, placeInFixedFrame, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -12,7 +12,7 @@ const ENTITY_COLORS: Record<string, string> = { person: "#ff6464", object: "#64f
 interface Entity {
     label: string
     color: string
-    position: THREE.Vector3
+    position: Vector3
 }
 
 function entitiesOf(topic: Topic, bytes: Uint8Array): Entity[] {
@@ -21,23 +21,23 @@ function entitiesOf(topic: Topic, bytes: Uint8Array): Entity[] {
     return list.map((entity) => ({
         label: `${entity.id}: ${String(entity.label).slice(0, 40)}`,
         color: ENTITY_COLORS[entity.type] ?? "#c8c8c8", // theme-ok: data color (a palette or a message's look), not style
-        position: new THREE.Vector3(entity.x, entity.y, entity.z),
+        position: new Vector3(entity.x, entity.y, entity.z),
     }))
 }
 
-const sphere = new THREE.SphereGeometry(1, 16, 12)
+const sphere = new SphereGeometry(1, 16, 12)
 
 class LabeledPoints {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #labels = new LabelPool()
-    #spheres: THREE.InstancedMesh
+    #spheres: InstancedMesh
     #stop: () => void
     #frame: string | null = null
     /** the shown message's header stamp (ms): where an Instant placement holds it */
     #stamp: number | null = null
 
     constructor(readonly context: LayerContext, readonly topic: Topic) {
-        this.#spheres = new THREE.InstancedMesh(sphere, new THREE.MeshLambertMaterial(), 256)
+        this.#spheres = new InstancedMesh(sphere, new MeshLambertMaterial(), 256)
         this.#spheres.count = 0
         this.#spheres.frustumCulled = false
         this.root.add(this.#spheres, this.#labels.group)
@@ -45,12 +45,12 @@ class LabeledPoints {
             this.#frame = frame
             this.#stamp = stamp
             this.#labels.begin()
-            const matrix = new THREE.Matrix4()
+            const matrix = new Matrix4()
             const count = Math.min(entities.length, 256)
             for (let index = 0; index < count; index++) {
                 const entity = entities[index]
                 this.#spheres.setMatrixAt(index, matrix.makeScale(0.12, 0.12, 0.12).setPosition(entity.position))
-                this.#spheres.setColorAt(index, new THREE.Color(entity.color))
+                this.#spheres.setColorAt(index, new Color(entity.color))
                 this.#labels.place(entity.label, entity.position.clone().setZ(entity.position.z + 0.25), entity.color)
             }
             this.#spheres.count = count
@@ -82,7 +82,7 @@ class LabeledPoints {
                     context.setStatus({ info: "cleared", problem: null })
                     return
                 }
-                show([{ label: topic.name, color: `#${colorFor(topic.name).getHexString()}`, position: new THREE.Vector3(point.x, point.y, point.z) }], message.header?.frame_id ?? "", timestamp, stampMsOf(message))
+                show([{ label: topic.name, color: `#${colorFor(topic.name).getHexString()}`, position: new Vector3(point.x, point.y, point.z) }], message.header?.frame_id ?? "", timestamp, stampMsOf(message))
             })
         }
     }

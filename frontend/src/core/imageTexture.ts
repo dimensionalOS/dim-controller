@@ -5,7 +5,7 @@
 // meshes do, so all that is left is to turn the bytes into a texture and tile it -- the shapes
 // that want one are big flat things, and a single 256-pixel tile stretched over eighteen metres
 // of floor is a blur, not a surface.
-import * as THREE from "three"
+import { RepeatWrapping, SRGBColorSpace, Texture } from "three"
 const IMAGE_SUFFIXES = [".png", ".jpg", ".jpeg", ".webp"]
 /** Whether this file is a picture rather than geometry (the uri may carry a `?hash=`). */
 export function isImage(uri: string): boolean {
@@ -14,28 +14,28 @@ export function isImage(uri: string): boolean {
 }
 
 /** Decoded off the main thread where the browser allows it; the fallback keeps older ones working. */
-export async function imageTexture(data: Uint8Array, uri: string): Promise<THREE.Texture> {
+export async function imageTexture(data: Uint8Array, uri: string): Promise<Texture> {
     const blob = new Blob([data as unknown as BlobPart])
     const texture = typeof createImageBitmap === "function"
-        ? new THREE.Texture(
+        ? new Texture(
             await createImageBitmap(blob, { imageOrientation: "flipY" }),
         )
         : await viaElement(blob)
     texture.name = uri
-    texture.colorSpace = THREE.SRGBColorSpace
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+    texture.colorSpace = SRGBColorSpace
+    texture.wrapS = texture.wrapT = RepeatWrapping
     texture.anisotropy = 4
     texture.needsUpdate = true
     return texture
 }
 
-function viaElement(blob: Blob): Promise<THREE.Texture> {
+function viaElement(blob: Blob): Promise<Texture> {
     return new Promise((resolve, reject) => {
         const url = URL.createObjectURL(blob)
         const image = new Image()
         image.onload = () => {
             URL.revokeObjectURL(url)
-            resolve(new THREE.Texture(image))
+            resolve(new Texture(image))
         }
         image.onerror = () => {
             URL.revokeObjectURL(url)

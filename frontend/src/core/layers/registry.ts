@@ -2,7 +2,7 @@
 // file) that calls registerLayer; the LayerManager makes one instance per matching topic while it's switched on.
 import type { Placement } from "./placement.ts"
 import type { ComponentType } from "react"
-import type * as THREE from "three"
+import type { Object3D } from "three"
 import type { Connection, Topic } from "../transport.ts"
 import type { FrameInfo, TfTree, Viewer } from "dimos-react/three"
 import type { Store } from "../store.ts"
@@ -43,7 +43,7 @@ export interface LayerStatus {
 
 export interface LayerInstance {
     /** added to the scene by the manager, removed on dispose */
-    root: THREE.Object3D
+    root: Object3D
     /** every frame before rendering: re-place by TF, animate, prune */
     update?(frame: FrameInfo): void
     dispose(): void

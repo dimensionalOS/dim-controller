@@ -1,6 +1,7 @@
 // nav_msgs.LineSegments3D: a node/edge graph (pose graphs, roadmaps). dimos sends it as a Path whose poses come in
 // pairs (one edge each). Edges are drawn in one picked color, nodes (each distinct endpoint) as points. Accumulating keeps the newest `frames` graphs drawn together.
-import * as THREE from "three"
+import { BufferAttribute, BufferGeometry, Group, Points } from "three"
+import type { ShaderMaterial } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { placeInFixedFrame, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -24,15 +25,15 @@ export interface GraphSettings {
 
 /** one graph as it came: its edges and its nodes */
 interface Snapshot {
-    group: THREE.Group
+    group: Group
     edges: FatLines
-    nodes: THREE.Points
+    nodes: Points
 }
 
 class GraphLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #snapshots: Snapshot[] = []
-    #nodeMaterial: THREE.ShaderMaterial
+    #nodeMaterial: ShaderMaterial
     #stop: () => void
     #frame: string | null = null
     /** the shown message's header stamp (ms): where an Instant placement holds it */
@@ -83,14 +84,14 @@ class GraphLayer {
             positions[at++] = y
             positions[at++] = z
         }
-        const geometry = new THREE.BufferGeometry()
-        geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3))
-        geometry.setAttribute("aTime", new THREE.BufferAttribute(new Float32Array(nodes.size), 1))
-        geometry.setAttribute("aIntensity", new THREE.BufferAttribute(new Float32Array(nodes.size), 1))
-        const points = new THREE.Points(geometry, this.#nodeMaterial)
+        const geometry = new BufferGeometry()
+        geometry.setAttribute("position", new BufferAttribute(positions, 3))
+        geometry.setAttribute("aTime", new BufferAttribute(new Float32Array(nodes.size), 1))
+        geometry.setAttribute("aIntensity", new BufferAttribute(new Float32Array(nodes.size), 1))
+        const points = new Points(geometry, this.#nodeMaterial)
         points.frustumCulled = false
         points.visible = settings.nodes
-        const group = new THREE.Group()
+        const group = new Group()
         group.add(edges.object, points)
         this.root.add(group)
         this.#snapshots.push({ group, edges, nodes: points })

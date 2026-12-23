@@ -1,6 +1,7 @@
 // Wires the 3D page together (no React) on top of the drive core (core/driveCore.ts): TF, the 3D view, layers, camera streams.
 // The UI reads the stores; window.__lv exposes this for tests.
-import * as THREE from "three"
+import { Box3, BoxGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, MOUSE, Vector3 } from "three"
+import type { Matrix4 } from "three"
 import { TfTree } from "dimos-react/three"
 import { feedTf } from "./tfFeed.ts"
 import { TfHistory } from "./tfHistory.ts"
@@ -68,12 +69,12 @@ export class ViewerApp {
     readonly tfIssues = new Store<{ issues: TfIssue[] }>({ issues: [] })
     #tfSeen: TfIssue[] = []
     /** the robot's pose in the fixed frame, or null (updated every frame) */
-    robotMatrix: THREE.Matrix4 | null = null
+    robotMatrix: Matrix4 | null = null
     #framed = false
     /** where the robot is now (followed or not), for recentering */
-    #robotPosition: THREE.Vector3 | null = null
+    #robotPosition: Vector3 | null = null
     /** where the followed frame is now (followed or not) */
-    #followPosition: THREE.Vector3 | null = null
+    #followPosition: Vector3 | null = null
     /** the followed frame's heading, low-passed, that the camera turns with (core/followHeading.ts) */
     #chase = new ChaseHeading()
     /** the picked fixed frame while TF doesn't have it (the view draws in the default meanwhile) */
@@ -81,7 +82,7 @@ export class ViewerApp {
     #lastFrameAt = 0
     /** Desktop's robots (robots.json types, its default robot); null until it answers, or without Desktop */
     /** the stand-in model drawn at the robot's pose, and the type it's for */
-    #model: { type: RobotType; group: THREE.Group | null } | null = null
+    #model: { type: RobotType; group: Group | null } | null = null
 
     /** the part that drives (core/driveCore.ts), made before this chunk loaded; its connection, drive and stores are this one's */
     readonly core: DriveCore
@@ -98,7 +99,7 @@ export class ViewerApp {
         // (MSAA: without it voxel and mesh edges stair-step, even at a retina 2x)
         this.viewer = new Viewer(host, { clock: () => this.connection.bridgeNow(), antialias: true, freeOrbit: true })
         // a drag pans (Shift+drag orbits: OrbitControls turns a modified pan into an orbit); a right-drag orbits
-        this.viewer.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }
+        this.viewer.controls.mouseButtons = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE }
         watchSplatBudget(this.viewer)
         watchCeiling(this.viewer, () => (this.settings.get().ceilingCut ? this.settings.get().ceilingZ ?? DEFAULT_CEILING_Z : null))
         this.settings.subscribe(() => this.viewer.requestRender())
@@ -165,11 +166,11 @@ export class ViewerApp {
         const base = this.tf.lookup(this.profile.baseFrame, fixedFrame)
         const robot = base ?? robotPose.matrix
         this.robotMatrix = robot
-        const position = robot ? new THREE.Vector3().setFromMatrixPosition(robot) : null
+        const position = robot ? new Vector3().setFromMatrixPosition(robot) : null
         this.#robotPosition = position
         const followFrame = this.followFrame
         const followPose = followFrame === this.profile.baseFrame ? robot : this.tf.lookup(followFrame, fixedFrame)
-        const followed = followPose ? new THREE.Vector3().setFromMatrixPosition(followPose) : null
+        const followed = followPose ? new Vector3().setFromMatrixPosition(followPose) : null
         const heading = followPose ? headingOf(followPose, followFrame) : null
         if (this.layers.hold.frozen) {
             // the 3D view is paused: the followed point and the robot's stand-in stay where they were drawn
@@ -214,7 +215,7 @@ export class ViewerApp {
     }
 
     /** Frames `target` (the profile's distance away), from behind `heading` with Follow turns on, else from the view's angle. */
-    #frameBehind(target: THREE.Vector3, heading: number | null) {
+    #frameBehind(target: Vector3, heading: number | null) {
         const distance = this.profile.viewDistance ?? 7
         if (heading !== null && this.settings.get().followTurns !== false) {
             // viewer.frame() keeps the camera's direction from its target: point that direction behind the frame first
@@ -244,7 +245,7 @@ export class ViewerApp {
         }
     }
 
-    #placeModel(robot: THREE.Matrix4 | null) {
+    #placeModel(robot: Matrix4 | null) {
         if (this.#model?.type !== this.profile.type) {
             if (this.#model?.group) {
                 this.viewer.scene.remove(this.#model.group)
@@ -282,7 +283,7 @@ export class ViewerApp {
             this.topDown()
         } else if (event.action === "lookAt" && event.target?.length === 3) {
             this.viewer.pauseFollow()
-            this.viewer.frame(new THREE.Vector3(event.target[0], event.target[1], event.target[2]), event.distance ?? 7)
+            this.viewer.frame(new Vector3(event.target[0], event.target[1], event.target[2]), event.distance ?? 7)
         }
     }
 
@@ -312,11 +313,11 @@ export class ViewerApp {
         }
         const bounds = this.viewer.dataBounds()
         if (bounds) {
-            const size = bounds.getSize(new THREE.Vector3())
-            this.viewer.frame(bounds.getCenter(new THREE.Vector3()), THREE.MathUtils.clamp(Math.max(size.x, size.y, size.z) * 1.2, 4, 300))
+            const size = bounds.getSize(new Vector3())
+            this.viewer.frame(bounds.getCenter(new Vector3()), MathUtils.clamp(Math.max(size.x, size.y, size.z) * 1.2, 4, 300))
             return
         }
-        this.viewer.frame(new THREE.Vector3(), 7)
+        this.viewer.frame(new Vector3(), 7)
     }
 
     /**
@@ -329,27 +330,27 @@ export class ViewerApp {
         if (robot) {
             let extent = 20
             if (bounds) {
-                const near = bounds.clone().intersect(new THREE.Box3().setFromCenterAndSize(robot, new THREE.Vector3(30, 30, 1e6)))
+                const near = bounds.clone().intersect(new Box3().setFromCenterAndSize(robot, new Vector3(30, 30, 1e6)))
                 if (!near.isEmpty()) {
-                    const size = near.getSize(new THREE.Vector3())
-                    extent = THREE.MathUtils.clamp(Math.max(size.x, size.y), 12, 30)
+                    const size = near.getSize(new Vector3())
+                    extent = MathUtils.clamp(Math.max(size.x, size.y), 12, 30)
                 }
             }
             this.viewer.topDown(robot, extent)
         } else if (bounds) {
-            const size = bounds.getSize(new THREE.Vector3())
-            const center = bounds.getCenter(new THREE.Vector3())
-            this.viewer.topDown(center.setZ(bounds.min.z), THREE.MathUtils.clamp(Math.max(size.x, size.y), 6, 400))
+            const size = bounds.getSize(new Vector3())
+            const center = bounds.getCenter(new Vector3())
+            this.viewer.topDown(center.setZ(bounds.min.z), MathUtils.clamp(Math.max(size.x, size.y), 6, 400))
         } else {
-            this.viewer.topDown(new THREE.Vector3(), 20)
+            this.viewer.topDown(new Vector3(), 20)
         }
     }
 }
 
 /** The stand-in when the robot has no URDF: a plain box at base_link (0.5 x 0.4 x 0.3 m, resting on the ground), not a stock car or dog that would read as the robot. */
-function standInBox(): THREE.Group {
-    const group = new THREE.Group()
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.4, 0.3), new THREE.MeshStandardMaterial({ color: 0x8a94a6, transparent: true, opacity: 0.7 })) // theme-ok: no theme var has this color in every theme, so a var would change the look
+function standInBox(): Group {
+    const group = new Group()
+    const box = new Mesh(new BoxGeometry(0.5, 0.4, 0.3), new MeshStandardMaterial({ color: 0x8a94a6, transparent: true, opacity: 0.7 })) // theme-ok: no theme var has this color in every theme, so a var would change the look
     box.position.z = 0.15
     group.add(box)
     group.matrixAutoUpdate = false

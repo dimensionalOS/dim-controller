@@ -1,6 +1,7 @@
 // The three.js model of a robot description (dimos-react's RobotDescription: a URDF read by parseUrdf), posed by its Kinematics, with its links' groups, meshes and Gaussian splats shown or hidden. The
 // description itself, its forward kinematics and IK are dimos-react's (dimos-react/three).
-import * as THREE from "three"
+import { BoxGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshPhysicalMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from "three"
+import type { BufferGeometry, ColorRepresentation, MeshStandardMaterial, Texture } from "three"
 import type { DescriptionGeometry, JointPositions, Origin, RobotDescription } from "dimos-react/three"
 import { Kinematics, meshLooks } from "dimos-react/three"
 import type { SplatAsset, SplatObject } from "./splats.ts"
@@ -9,7 +10,7 @@ export { basePose, Kinematics, urdfPositions } from "dimos-react/three"
 export type { DescriptionGeometry, DescriptionJoint, DescriptionLink, JointPositions, Origin, RobotDescription } from "dimos-react/three"
 
 const originMatrix = (origin: Origin) =>
-    new THREE.Matrix4().compose(new THREE.Vector3(...origin.xyz), new THREE.Quaternion(...origin.quat), new THREE.Vector3(1, 1, 1))
+    new Matrix4().compose(new Vector3(...origin.xyz), new Quaternion(...origin.quat), new Vector3(1, 1, 1))
 
 export type DisplayMode = "visual" | "collision" | "both"
 
@@ -30,7 +31,7 @@ function spanOf(item: DescriptionGeometry): [number, number] {
     return [Math.abs(across * scale[0]), Math.abs((item.length ?? across) * scale[1])]
 }
 /** A UsdUVTexture's image on its material, for a top-level shape and a mesh layer alike: the material's colour is the texture's scale, which multiplies it as USD has it. */
-function hangTexture(material: THREE.MeshStandardMaterial, texture: THREE.Texture) {
+function hangTexture(material: MeshStandardMaterial, texture: Texture) {
     material.map = texture
     material.needsUpdate = true
 }
@@ -97,15 +98,15 @@ export function groupNames(description: RobotDescription): string[] {
 
 /** The three.js arm: a group per link (named by it) placed by `pose`, holding its visual and collision meshes. */
 export class RobotModel {
-    readonly root = new THREE.Group()
-    readonly links = new Map<string, THREE.Group>()
-    readonly materials: THREE.MeshPhysicalMaterial[] = []
+    readonly root = new Group()
+    readonly links = new Map<string, Group>()
+    readonly materials: MeshPhysicalMaterial[] = []
 
     /** `splats`: splat files by URI (core/urdfSource.ts), drawn where a visual names one; none for ghosts */
-    constructor(readonly kinematics: Kinematics, geometries: Map<string, THREE.BufferGeometry>, look: { color?: string; opacity?: number; collisionColor?: string } = {}, readonly splats?: Map<string, SplatAsset>, readonly textureFiles?: Map<string, THREE.Texture>) {
-        const material = (color: THREE.ColorRepresentation, alpha: number, finish: Finish = {}) => {
+    constructor(readonly kinematics: Kinematics, geometries: Map<string, BufferGeometry>, look: { color?: string; opacity?: number; collisionColor?: string } = {}, readonly splats?: Map<string, SplatAsset>, readonly textureFiles?: Map<string, Texture>) {
+        const material = (color: ColorRepresentation, alpha: number, finish: Finish = {}) => {
             // the material's own finish where the description states one (a USD material does), else a dull plastic
-            const made = new THREE.MeshPhysicalMaterial({ color, roughness: finish.roughness ?? 0.55, metalness: finish.metallic ?? 0.1, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 })
+            const made = new MeshPhysicalMaterial({ color, roughness: finish.roughness ?? 0.55, metalness: finish.metallic ?? 0.1, transparent: alpha < 1, opacity: alpha, depthWrite: alpha >= 1 })
             if (finish.ior !== undefined) {
                 made.ior = Math.max(1, finish.ior)
                 // an ior of 1 is no interface at all: no reflection at any angle, as Blender renders it
@@ -114,31 +115,31 @@ export class RobotModel {
             this.materials.push(made)
             return made
         }
-        const shapeOf = (geometry: DescriptionGeometry, geometries: Map<string, THREE.BufferGeometry>): THREE.BufferGeometry | null => {
+        const shapeOf = (geometry: DescriptionGeometry, geometries: Map<string, BufferGeometry>): BufferGeometry | null => {
             switch (geometry.type) {
                 case "mesh":
                     return geometry.geometry ?? (geometry.mesh ? geometries.get(geometry.mesh) ?? null : null)
                 case "box":
-                    return new THREE.BoxGeometry(...(geometry.size ?? [0.1, 0.1, 0.1]))
+                    return new BoxGeometry(...(geometry.size ?? [0.1, 0.1, 0.1]))
                 case "sphere":
-                    return new THREE.SphereGeometry(geometry.radius ?? 0.05, 24, 16)
+                    return new SphereGeometry(geometry.radius ?? 0.05, 24, 16)
                 case "plane":
-                    return new THREE.PlaneGeometry(geometry.size?.[0] ?? 1, geometry.size?.[1] ?? 1)
+                    return new PlaneGeometry(geometry.size?.[0] ?? 1, geometry.size?.[1] ?? 1)
                 case "cylinder": {
                     // URDF cylinders run along z; three's along y
-                    const cylinder = new THREE.CylinderGeometry(geometry.radius ?? 0.05, geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
+                    const cylinder = new CylinderGeometry(geometry.radius ?? 0.05, geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
                     cylinder.rotateX(Math.PI / 2)
                     return cylinder
                 }
                 case "capsule": {
                     // a USD capsule: `length` between its caps, along z
-                    const capsule = new THREE.CapsuleGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 8, 24)
+                    const capsule = new CapsuleGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 8, 24)
                     capsule.rotateX(Math.PI / 2)
                     return capsule
                 }
                 case "cone": {
                     // a USD cone, along z
-                    const cone = new THREE.ConeGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
+                    const cone = new ConeGeometry(geometry.radius ?? 0.05, geometry.length ?? 0.1, 24)
                     cone.rotateX(Math.PI / 2)
                     return cone
                 }
@@ -150,7 +151,7 @@ export class RobotModel {
         this.#groups = linkGroups(kinematics.description)
         this.#static = staticLinks(kinematics.description)
         for (const link of kinematics.description.links) {
-            const group = new THREE.Group()
+            const group = new Group()
             group.name = link.name
             group.matrixAutoUpdate = false
             for (const [kind, items] of [["visual", link.visuals], ["collision", link.collisions]] as const) {
@@ -164,9 +165,9 @@ export class RobotModel {
         this.fill(geometries)
     }
 
-    readonly #pending: { group: THREE.Group; kind: "visual" | "collision"; item: DescriptionGeometry }[] = []
-    readonly #shapeOf: (geometry: DescriptionGeometry, geometries: Map<string, THREE.BufferGeometry>) => THREE.BufferGeometry | null
-    readonly #material: (color: THREE.ColorRepresentation, alpha: number, finish?: Finish) => THREE.MeshPhysicalMaterial
+    readonly #pending: { group: Group; kind: "visual" | "collision"; item: DescriptionGeometry }[] = []
+    readonly #shapeOf: (geometry: DescriptionGeometry, geometries: Map<string, BufferGeometry>) => BufferGeometry | null
+    readonly #material: (color: ColorRepresentation, alpha: number, finish?: Finish) => MeshPhysicalMaterial
     readonly #look: { color?: string; opacity?: number; collisionColor?: string }
     #display: DisplayMode = "visual"
     #parts: ModelParts = { robot: true, groups: {}, meshes: true, staticMeshes: true, splats: true }
@@ -174,10 +175,10 @@ export class RobotModel {
     readonly #static: Set<string>
     #textures = true
     #cutAbove: number | null = null
-    #tint: { color: THREE.ColorRepresentation; opacity: number } | null = null
+    #tint: { color: ColorRepresentation; opacity: number } | null = null
 
     /** Adds the meshes that have arrived since (a URDF's meshes load one by one); true if any was added. */
-    fill(geometries: Map<string, THREE.BufferGeometry>): boolean {
+    fill(geometries: Map<string, BufferGeometry>): boolean {
         const opacity = this.#look.opacity ?? 1
         let added = false
         for (let index = this.#pending.length - 1; index >= 0; index--) {
@@ -193,7 +194,7 @@ export class RobotModel {
                 splatMesh.matrixAutoUpdate = false
                 splatMesh.matrix.copy(originMatrix(item.origin))
                 if (item.scale) {
-                    splatMesh.matrix.scale(new THREE.Vector3(...item.scale))
+                    splatMesh.matrix.scale(new Vector3(...item.scale))
                 }
                 group.userData.hasSplats = true
                 group.add(splatMesh)
@@ -207,7 +208,7 @@ export class RobotModel {
             this.#pending.splice(index, 1)
             const color = kind === "collision"
                 ? this.#look.collisionColor ?? "#ff8a3d" // theme-ok: data color (a palette or a message's look), not style
-                : this.#look.color ?? (item.color ? new THREE.Color(item.color[0], item.color[1], item.color[2]) : "#d9dde3") // theme-ok: data color (a palette or a message's look), not style
+                : this.#look.color ?? (item.color ? new Color(item.color[0], item.color[1], item.color[2]) : "#d9dde3") // theme-ok: data color (a palette or a message's look), not style
             const made = this.#material(color, kind === "collision" ? Math.min(opacity, 0.45) : opacity * (item.color?.[3] ?? 1), kind === "visual" ? item : {})
             // a file of many parts colours each by its own material (a USD mesh layer does), with no colour over it
             const own = kind === "visual" && !this.#look.color && !item.color
@@ -219,11 +220,11 @@ export class RobotModel {
             const looks = own ? meshLooks(shape) : []
             const parts = looks.map((look) => {
                 const [red, green, blue, alpha] = look.color ?? [1, 1, 1, 1]
-                const part = this.#material(new THREE.Color(red, green, blue), opacity * alpha, look)
+                const part = this.#material(new Color(red, green, blue), opacity * alpha, look)
                 part.userData.textureUri = look.texture
                 return part
             })
-            const mesh = new THREE.Mesh(shape, parts.length ? parts : made)
+            const mesh = new Mesh(shape, parts.length ? parts : made)
             // A room drawn from a description has to take part in the lighting. Without these nothing
             // occludes anything: a desk's recessed panel comes out brighter than its own side,
             // because all that is left is which way a face points at the lights.
@@ -239,7 +240,7 @@ export class RobotModel {
             mesh.matrixAutoUpdate = false
             mesh.matrix.copy(originMatrix(item.origin))
             if (item.scale) {
-                mesh.matrix.scale(new THREE.Vector3(...item.scale))
+                mesh.matrix.scale(new Vector3(...item.scale))
             }
             group.add(mesh)
             added = true
@@ -300,12 +301,12 @@ export class RobotModel {
     }
 
     /** One color for every visual mesh (viser's target and preview ghosts). */
-    tint(color: THREE.ColorRepresentation, opacity: number) {
+    tint(color: ColorRepresentation, opacity: number) {
         this.#tint = { color, opacity }
         this.root.traverse((object) => {
-            const mesh = object as THREE.Mesh
+            const mesh = object as Mesh
             if (mesh.isMesh && mesh.userData.kind === "visual") {
-                for (const material of [mesh.userData.textured, mesh.userData.plain].flat() as (THREE.MeshStandardMaterial | undefined)[]) {
+                for (const material of [mesh.userData.textured, mesh.userData.plain].flat() as (MeshStandardMaterial | undefined)[]) {
                     if (material) {
                         material.color.set(color)
                         material.opacity = opacity
@@ -333,7 +334,7 @@ export class RobotModel {
         let hung = false
         for (const link of this.links.values()) {
             for (const object of link.children) {
-                const mesh = object as THREE.Mesh
+                const mesh = object as Mesh
                 const uri = mesh.userData.textureUri as string | undefined
                 if (mesh.isMesh && Array.isArray(mesh.userData.textured) && !mesh.userData.textureHung) {
                     hung = this.#hangLayerTextures(mesh, mesh.userData.textured) || hung
@@ -349,7 +350,7 @@ export class RobotModel {
                 const tile = source.clone()
                 tile.needsUpdate = true
                 tile.repeat.set(Math.max(1, span[0] / TEXTURE_TILE_METRES), Math.max(1, span[1] / TEXTURE_TILE_METRES))
-                for (const material of [mesh.userData.textured, mesh.material] as (THREE.MeshStandardMaterial | undefined)[]) {
+                for (const material of [mesh.userData.textured, mesh.material] as (MeshStandardMaterial | undefined)[]) {
                     if (material && "map" in material) {
                         hangTexture(material, tile)
                     }
@@ -362,7 +363,7 @@ export class RobotModel {
     }
 
     /** A mesh layer's images on the materials naming them, laid by the layer's own uvs. */
-    #hangLayerTextures(mesh: THREE.Mesh, materials: THREE.MeshStandardMaterial[]): boolean {
+    #hangLayerTextures(mesh: Mesh, materials: MeshStandardMaterial[]): boolean {
         let hung = false
         for (const material of materials) {
             const source = material.userData.textureUri ? this.textureFiles?.get(material.userData.textureUri) : undefined
@@ -377,11 +378,11 @@ export class RobotModel {
 
     #applyTextures() {
         this.root.traverse((object) => {
-            const mesh = object as THREE.Mesh
+            const mesh = object as Mesh
             if (!mesh.isMesh || mesh.userData.kind !== "visual" || !mesh.userData.textured) {
                 return
             }
-            const textured = mesh.userData.textured as THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[]
+            const textured = mesh.userData.textured as MeshStandardMaterial | MeshStandardMaterial[]
             if (!this.#textures && !mesh.userData.plain) {
                 const plain = this.#material(this.#tint?.color ?? "#9aa0a6", [textured].flat()[0].opacity) // theme-ok: data color (a palette or a message's look), not style
                 plain.flatShading = true
@@ -416,7 +417,7 @@ export class RobotModel {
 
     dispose() {
         this.root.traverse((object) => {
-            const mesh = object as THREE.Mesh
+            const mesh = object as Mesh
             // mesh geometries are shared between the real arm and the ghost: the owner disposes those
             if (mesh.isMesh && !mesh.geometry.userData.shared) {
                 mesh.geometry.dispose()

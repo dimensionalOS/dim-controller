@@ -1,39 +1,40 @@
 // The arm target's gizmo: one thick arrow per axis (moves along it), a square between each pair of arrows (moves in
 // their plane, the orientation left to the IK) and a short arc between each pair of arrow heads (rotates about the third axis), in the handle's own axes. Each arrow points whichever way faces the camera, so the
 // shown one is the visible one; the arcs follow the arrows. Shift aligns it with the robot base's axes. Drawn on top of the scene, at a fixed size in the world or (scalesWithView) on screen.
-import * as THREE from "three"
+import { ConeGeometry, CylinderGeometry, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, Plane, PlaneGeometry, Quaternion, Raycaster, TorusGeometry, Vector2, Vector3 } from "three"
+import type { BufferGeometry, Material, Object3D, PerspectiveCamera, Ray } from "three"
 
-const AXES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
 const COLORS = [0xe5484d, 0x30a46c, 0x3e63dd] // theme-ok: no theme var has this color in every theme, so a var would change the look
 /** the arrow's length on screen (CSS px), when it scales with the view */
 const SCREEN_PX = 110
 /** the arrow's length in the world (m), when it doesn't */
 const WORLD_M = 0.22
 const ARC_RADIUS = 0.72
-const ARC_SPAN = THREE.MathUtils.degToRad(40)
+const ARC_SPAN = MathUtils.degToRad(40)
 /** an arrow flips only once the camera is clearly on the other side (no flicker when it's edge-on) */
 const FLIP_MARGIN = 0.08
 
-type Part = { kind: "move" | "plane" | "rotate"; axis: number; outlines: THREE.Mesh[]; pick: THREE.Mesh }
+type Part = { kind: "move" | "plane" | "rotate"; axis: number; outlines: Mesh[]; pick: Mesh }
 
 export class PoseGizmo {
-    readonly object = new THREE.Group()
+    readonly object = new Group()
     enabled = true
     /** one size on screen (zoom doesn't change it); false: WORLD_M long in the world */
     scalesWithView = false
     #parts: Part[] = []
-    #arrows: THREE.Group[] = []
-    #arcs: THREE.Group[] = []
-    #squares: THREE.Group[] = []
+    #arrows: Group[] = []
+    #arcs: Group[] = []
+    #squares: Group[] = []
     #signs = [1, 1, 1]
     #hovered: Part | null = null
-    #drag: { part: Part; pointerId: number; startWorld: THREE.Vector3; startQuat: THREE.Quaternion; axis: THREE.Vector3; startAlong: number; startVector: THREE.Vector3 | null; startX: number } | null = null
-    #raycaster = new THREE.Raycaster()
+    #drag: { part: Part; pointerId: number; startWorld: Vector3; startQuat: Quaternion; axis: Vector3; startAlong: number; startVector: Vector3 | null; startX: number } | null = null
+    #raycaster = new Raycaster()
 
     constructor(
-        readonly camera: THREE.PerspectiveCamera,
+        readonly camera: PerspectiveCamera,
         readonly canvas: HTMLCanvasElement,
-        readonly handle: THREE.Object3D,
+        readonly handle: Object3D,
         readonly events: { change: () => void; dragging: (dragging: boolean) => void; render: () => void },
     ) {
         this.object.renderOrder = 1000
@@ -71,19 +72,19 @@ export class PoseGizmo {
         return this.#drag?.part.kind === "plane"
     }
 
-    #material(color: number): THREE.MeshBasicMaterial {
-        return new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, toneMapped: false })
+    #material(color: number): MeshBasicMaterial {
+        return new MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity: 0.95, toneMapped: false })
     }
 
     // both sides: a square is grabbed from either face
-    #pickMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false, colorWrite: false, side: THREE.DoubleSide })
-    #outlineMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, toneMapped: false }) // theme-ok: no theme var has this color in every theme, so a var would change the look
+    #pickMaterial = new MeshBasicMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false, colorWrite: false, side: DoubleSide })
+    #outlineMaterial = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, transparent: true, side: DoubleSide, toneMapped: false }) // theme-ok: no theme var has this color in every theme, so a var would change the look
 
     /** `geometry` with a white, slightly larger `outline` drawn behind it while hovered */
-    #outlined(geometry: THREE.BufferGeometry, outline: THREE.BufferGeometry, material: THREE.Material): [THREE.Mesh, THREE.Mesh] {
-        const mesh = new THREE.Mesh(geometry, material)
+    #outlined(geometry: BufferGeometry, outline: BufferGeometry, material: Material): [Mesh, Mesh] {
+        const mesh = new Mesh(geometry, material)
         mesh.renderOrder = 1001
-        const shell = new THREE.Mesh(outline, this.#outlineMaterial)
+        const shell = new Mesh(outline, this.#outlineMaterial)
         shell.renderOrder = 1000
         shell.visible = false
         mesh.add(shell)
@@ -91,19 +92,19 @@ export class PoseGizmo {
     }
 
     /** along +x, turned onto its axis; its sign is the group's scale */
-    #arrow(axis: number): THREE.Group {
-        const group = new THREE.Group()
+    #arrow(axis: number): Group {
+        const group = new Group()
         const material = this.#material(COLORS[axis])
-        const [shaft, shaftOutline] = this.#outlined(new THREE.CylinderGeometry(0.035, 0.035, 0.78, 12), new THREE.CylinderGeometry(0.058, 0.058, 0.8, 12), material)
+        const [shaft, shaftOutline] = this.#outlined(new CylinderGeometry(0.035, 0.035, 0.78, 12), new CylinderGeometry(0.058, 0.058, 0.8, 12), material)
         shaft.position.y = 0.39
-        const [head, headOutline] = this.#outlined(new THREE.ConeGeometry(0.1, 0.24, 16), new THREE.ConeGeometry(0.135, 0.31, 16), material)
+        const [head, headOutline] = this.#outlined(new ConeGeometry(0.1, 0.24, 16), new ConeGeometry(0.135, 0.31, 16), material)
         head.position.y = 0.9
-        const pick = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.05, 8), this.#pickMaterial)
+        const pick = new Mesh(new CylinderGeometry(0.12, 0.12, 1.05, 8), this.#pickMaterial)
         pick.position.y = 0.52
-        const along = new THREE.Group()
+        const along = new Group()
         along.add(shaft, head, pick)
         // the meshes are built along +y
-        along.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), AXES[axis])
+        along.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), AXES[axis])
         group.add(along)
         this.object.add(group)
         this.#parts.push({ kind: "move", axis, outlines: [shaftOutline, headOutline], pick })
@@ -111,14 +112,14 @@ export class PoseGizmo {
     }
 
     /** normal to `axis`, in the corner between the other two arrows */
-    #square(axis: number): THREE.Group {
-        const group = new THREE.Group()
+    #square(axis: number): Group {
+        const group = new Group()
         const material = this.#material(COLORS[axis])
-        material.side = THREE.DoubleSide
+        material.side = DoubleSide
         material.opacity = 0.55
-        const [square, squareOutline] = this.#outlined(new THREE.PlaneGeometry(0.2, 0.2), new THREE.PlaneGeometry(0.24, 0.24), material)
+        const [square, squareOutline] = this.#outlined(new PlaneGeometry(0.2, 0.2), new PlaneGeometry(0.24, 0.24), material)
         square.position.set(0.3, 0.3, 0)
-        const pick = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.26), this.#pickMaterial)
+        const pick = new Mesh(new PlaneGeometry(0.26, 0.26), this.#pickMaterial)
         pick.position.copy(square.position)
         group.add(square, pick)
         group.matrixAutoUpdate = false
@@ -128,28 +129,28 @@ export class PoseGizmo {
     }
 
     /** about `axis`, in the plane of the other two, centered between their arrow heads */
-    #arc(axis: number): THREE.Group {
-        const group = new THREE.Group()
+    #arc(axis: number): Group {
+        const group = new Group()
         const start = Math.PI / 4 - ARC_SPAN / 2
-        const tube = new THREE.TorusGeometry(ARC_RADIUS, 0.028, 8, 24, ARC_SPAN)
+        const tube = new TorusGeometry(ARC_RADIUS, 0.028, 8, 24, ARC_SPAN)
         tube.rotateZ(start)
-        const tubeOutline = new THREE.TorusGeometry(ARC_RADIUS, 0.05, 8, 24, ARC_SPAN)
+        const tubeOutline = new TorusGeometry(ARC_RADIUS, 0.05, 8, 24, ARC_SPAN)
         tubeOutline.rotateZ(start)
         const material = this.#material(COLORS[axis])
         const [arc, arcOutline] = this.#outlined(tube, tubeOutline, material)
-        const pickTube = new THREE.TorusGeometry(ARC_RADIUS, 0.1, 6, 16, ARC_SPAN + 0.15)
+        const pickTube = new TorusGeometry(ARC_RADIUS, 0.1, 6, 16, ARC_SPAN + 0.15)
         pickTube.rotateZ(start - 0.075)
-        const pick = new THREE.Mesh(pickTube, this.#pickMaterial)
+        const pick = new Mesh(pickTube, this.#pickMaterial)
         // a small arrowhead at each end, along the arc: it turns both ways
         const heads = [[start, -1], [start + ARC_SPAN, 1]].map(([angle, way]) => {
-            const [head, headOutline] = this.#outlined(new THREE.ConeGeometry(0.055, 0.13, 12), new THREE.ConeGeometry(0.085, 0.19, 12), material)
+            const [head, headOutline] = this.#outlined(new ConeGeometry(0.055, 0.13, 12), new ConeGeometry(0.085, 0.19, 12), material)
             head.userData.outline = headOutline
             head.position.set(ARC_RADIUS * Math.cos(angle), ARC_RADIUS * Math.sin(angle), 0)
-            head.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-Math.sin(angle) * way, Math.cos(angle) * way, 0))
+            head.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(-Math.sin(angle) * way, Math.cos(angle) * way, 0))
             return head
         })
         group.add(arc, ...heads, pick)
-        const outlines = [arcOutline, ...heads.map((head) => head.userData.outline as THREE.Mesh)]
+        const outlines = [arcOutline, ...heads.map((head) => head.userData.outline as Mesh)]
         group.matrixAutoUpdate = false
         this.object.add(group)
         this.#parts.push({ kind: "rotate", axis, outlines, pick })
@@ -163,15 +164,15 @@ export class PoseGizmo {
             return
         }
         this.handle.updateWorldMatrix(true, false)
-        const origin = new THREE.Vector3()
-        const rotation = new THREE.Quaternion()
-        this.handle.matrixWorld.decompose(origin, rotation, new THREE.Vector3())
+        const origin = new Vector3()
+        const rotation = new Quaternion()
+        this.handle.matrixWorld.decompose(origin, rotation, new Vector3())
         if (this.#aligned && this.handle.parent) {
             this.handle.parent.getWorldQuaternion(rotation)
         }
         const distance = this.camera.position.distanceTo(origin)
         const height = Math.max(1, this.canvas.clientHeight)
-        const scale = this.scalesWithView ? distance * 2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * SCREEN_PX / height : WORLD_M
+        const scale = this.scalesWithView ? distance * 2 * Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * SCREEN_PX / height : WORLD_M
         this.object.position.copy(origin)
         this.object.quaternion.copy(rotation)
         this.object.scale.setScalar(scale)
@@ -196,9 +197,9 @@ export class PoseGizmo {
         }
     }
 
-    #ray(event: PointerEvent): THREE.Ray {
+    #ray(event: PointerEvent): Ray {
         const rect = this.canvas.getBoundingClientRect()
-        const ndc = new THREE.Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+        const ndc = new Vector2(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
         this.#raycaster.setFromCamera(ndc, this.camera)
         return this.#raycaster.ray
     }
@@ -211,12 +212,12 @@ export class PoseGizmo {
         this.#ray(event)
         const hits = this.#raycaster.intersectObjects(this.#parts.map((part) => part.pick), false)
         // arrows, then squares, then arcs where they overlap
-        const rank = (object: THREE.Object3D) => ["move", "plane", "rotate"].indexOf(this.#partOf(object)?.kind ?? "rotate")
+        const rank = (object: Object3D) => ["move", "plane", "rotate"].indexOf(this.#partOf(object)?.kind ?? "rotate")
         hits.sort((a, b) => rank(a.object) - rank(b.object) || a.distance - b.distance)
         return hits.length ? this.#partOf(hits[0].object) : null
     }
 
-    #partOf(object: THREE.Object3D): Part | null {
+    #partOf(object: Object3D): Part | null {
         return this.#parts.find((part) => part.pick === object) ?? null
     }
 
@@ -236,7 +237,7 @@ export class PoseGizmo {
     }
 
     /** where the pointer's ray passes closest to the line through `origin` along `axis` (its distance along it) */
-    #along(ray: THREE.Ray, origin: THREE.Vector3, axis: THREE.Vector3): number {
+    #along(ray: Ray, origin: Vector3, axis: Vector3): number {
         const w = origin.clone().sub(ray.origin)
         const b = axis.dot(ray.direction)
         const denominator = 1 - b * b
@@ -247,11 +248,11 @@ export class PoseGizmo {
     }
 
     /** the pointer's ray on the plane through `origin` normal to `axis`, from the origin; null when edge-on */
-    #onPlane(ray: THREE.Ray, origin: THREE.Vector3, axis: THREE.Vector3): THREE.Vector3 | null {
+    #onPlane(ray: Ray, origin: Vector3, axis: Vector3): Vector3 | null {
         if (Math.abs(ray.direction.dot(axis)) < 0.15) {
             return null
         }
-        const point = ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(axis, origin), new THREE.Vector3())
+        const point = ray.intersectPlane(new Plane().setFromNormalAndCoplanarPoint(axis, origin), new Vector3())
         return point ? point.sub(origin) : null
     }
 
@@ -266,9 +267,9 @@ export class PoseGizmo {
         event.stopImmediatePropagation()
         event.preventDefault()
         this.canvas.setPointerCapture(event.pointerId)
-        const startWorld = new THREE.Vector3()
-        const startQuat = new THREE.Quaternion()
-        this.handle.matrixWorld.decompose(startWorld, startQuat, new THREE.Vector3())
+        const startWorld = new Vector3()
+        const startQuat = new Quaternion()
+        this.handle.matrixWorld.decompose(startWorld, startQuat, new Vector3())
         // along the axes as shown (the hand's, or with Shift the base's)
         const axis = AXES[part.axis].clone().applyQuaternion(this.object.quaternion)
         const ray = this.#ray(event)
@@ -313,8 +314,8 @@ export class PoseGizmo {
             const angle = drag.startVector && now
                 ? Math.atan2(drag.startVector.clone().cross(now).dot(drag.axis), drag.startVector.dot(now))
                 : (event.clientX - drag.startX) * 0.01
-            const world = new THREE.Quaternion().setFromAxisAngle(drag.axis, angle).multiply(drag.startQuat)
-            const parentQuat = parent ? parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion()
+            const world = new Quaternion().setFromAxisAngle(drag.axis, angle).multiply(drag.startQuat)
+            const parentQuat = parent ? parent.getWorldQuaternion(new Quaternion()) : new Quaternion()
             this.handle.quaternion.copy(parentQuat.invert().multiply(world))
         }
         this.handle.updateMatrixWorld()
@@ -342,9 +343,9 @@ export class PoseGizmo {
         removeEventListener("blur", this.#shift)
         this.object.removeFromParent()
         this.object.traverse((object) => {
-            const mesh = object as THREE.Mesh
+            const mesh = object as Mesh
             mesh.geometry?.dispose()
-            ;(mesh.material as THREE.Material | undefined)?.dispose?.()
+            ;(mesh.material as Material | undefined)?.dispose?.()
         })
     }
 }

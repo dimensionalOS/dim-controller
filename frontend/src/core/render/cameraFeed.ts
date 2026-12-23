@@ -2,7 +2,7 @@
 // lens model from the CameraInfo for its frame, and its frame_id. Several cameras can share one CameraInfo topic, so
 // every info topic is read and only messages for this camera's frame count (the name-matched topic when either side
 // has no frame_id), as the Camera in 3D layer does.
-import * as THREE from "three"
+import { NoColorSpace, VideoTexture } from "three"
 import type { LayerContext } from "../layers/registry.ts"
 import { subscribeDecoded } from "../layers/helpers.ts"
 import { headerFrameId } from "../lcm/lcm.ts"
@@ -11,7 +11,7 @@ import { cameraInfoFor } from "../video.ts"
 import { type CameraModel, cameraModel } from "dimos-react/three"
 
 export class CameraFeed {
-    readonly texture: THREE.VideoTexture
+    readonly texture: VideoTexture
     model: CameraModel | null = null
     frame: string | null = null
     #element: HTMLVideoElement
@@ -27,9 +27,9 @@ export class CameraFeed {
         this.#onFrame = onFrame
         const source = context.video.acquire(topic, "preview")
         this.#element = context.video.element(source)
-        this.texture = new THREE.VideoTexture(this.#element)
+        this.texture = new VideoTexture(this.#element)
         // colors go to the points as the bytes are, like their gradient colors
-        this.texture.colorSpace = THREE.NoColorSpace
+        this.texture.colorSpace = NoColorSpace
         const onVideoFrame = () => {
             onFrame()
             this.#videoCallback = this.#element.requestVideoFrameCallback(onVideoFrame)

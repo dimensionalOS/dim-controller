@@ -1,7 +1,8 @@
 // sensor_msgs.PointCloud2: lidar scans and maps. The gateway's dimos_lcm_pointcloud2 encoding sends quantized xyz (+ u8
 // intensity); the points go straight into preallocated GPU buffers (a ring when accumulating) and are colored in
 // the shader, so a new scan costs one buffer upload and nothing is allocated per frame.
-import * as THREE from "three"
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Matrix4, Points } from "three"
+import type { ShaderMaterial } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { placeMatrix } from "../core/layers/helpers.ts"
 import { headerFrameId } from "../core/lcm/lcm.ts"
@@ -142,12 +143,12 @@ interface TopicShare {
 /** One frame's cloud on a topic: its points placed by that frame's own transform. A topic can carry several frames (a
  * lidar and a camera's depth on the R1's /lidar), and each gets one of these, so one doesn't replace the other. */
 class FrameCloud {
-    readonly root = new THREE.Group()
-    #points: THREE.Points
+    readonly root = new Group()
+    #points: Points
     /** the "clear" color's see-through boxes, a child of the points so they're placed and hidden with them */
     #boxes: ClearVoxels
-    #geometry = new THREE.BufferGeometry()
-    #material: THREE.ShaderMaterial
+    #geometry = new BufferGeometry()
+    #material: ShaderMaterial
     #capacity = 0
     #write = 0
     #filled = 0
@@ -162,7 +163,7 @@ class FrameCloud {
     #feed: CameraFeed | null = null
     /** the camera's picture, pose or the points changed since the depth pass last ran */
     #cameraDirty = true
-    #cameraPose = new THREE.Matrix4()
+    #cameraPose = new Matrix4()
     /** when each kept scan was written (s, the shader's aTime clock), oldest first, for the frame count */
     #scanTimes: number[] = []
     /** the newest scan's point count */
@@ -182,7 +183,7 @@ class FrameCloud {
         this.#material = makePointMaterial(context.viewer.pixelsPerMeter)
         this.#camera = addCameraColor(this.#material)
         this.#cameraPass = new CameraDepthPass(this.#camera)
-        this.#points = new THREE.Points(this.#geometry, this.#material)
+        this.#points = new Points(this.#geometry, this.#material)
         this.#points.frustumCulled = false
         this.#points.matrixAutoUpdate = false
         this.#points.name = frame
@@ -315,12 +316,12 @@ class FrameCloud {
 
     #resize(capacity: number) {
         this.#capacity = capacity
-        const position = new THREE.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(THREE.DynamicDrawUsage)
-        const time = new THREE.BufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage)
+        const position = new BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage)
+        const time = new BufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage)
         // u8 like the bridge sends it (the shader reads 0..255 as a float): 17 bytes a point with position and time
-        const intensity = new THREE.BufferAttribute(new Uint8Array(capacity), 1).setUsage(THREE.DynamicDrawUsage)
+        const intensity = new BufferAttribute(new Uint8Array(capacity), 1).setUsage(DynamicDrawUsage)
         this.#geometry.dispose()
-        this.#geometry = new THREE.BufferGeometry()
+        this.#geometry = new BufferGeometry()
         this.#geometry.setAttribute("position", position)
         this.#geometry.setAttribute("aTime", time)
         this.#geometry.setAttribute("aIntensity", intensity)
@@ -382,9 +383,9 @@ class FrameCloud {
         if (wanted > this.#capacity || overShare || (!accumulate && this.#capacity > 4 * Math.max(wanted, 1024))) {
             this.#resize(accumulate ? wanted : Math.max(1024, 2 ** Math.ceil(Math.log2(wanted))))
         }
-        const position = this.#geometry.getAttribute("position") as THREE.BufferAttribute
-        const time = this.#geometry.getAttribute("aTime") as THREE.BufferAttribute
-        const strength = this.#geometry.getAttribute("aIntensity") as THREE.BufferAttribute
+        const position = this.#geometry.getAttribute("position") as BufferAttribute
+        const time = this.#geometry.getAttribute("aTime") as BufferAttribute
+        const strength = this.#geometry.getAttribute("aIntensity") as BufferAttribute
         const now = performance.now() / 1000
         const start = accumulate ? this.#write : 0
         const xyz = position.array as Float32Array
@@ -427,7 +428,7 @@ class FrameCloud {
         if (accumulate) {
             this.#write = (start + count) % this.#capacity
             this.#filled = Math.min(this.#capacity, this.#filled + count)
-            this.#place(new THREE.Matrix4())
+            this.#place(new Matrix4())
         } else {
             this.#filled = count
             this.#place(placement)
@@ -441,7 +442,7 @@ class FrameCloud {
         this.context.viewer.noteData(arrivedAt)
     }
 
-    #place(matrix: THREE.Matrix4) {
+    #place(matrix: Matrix4) {
         this.#points.matrix.copy(matrix)
         this.#points.matrixWorldNeedsUpdate = true
         this.#points.visible = true
@@ -459,7 +460,7 @@ class FrameCloud {
     }
 
     /** Auto color range: 5th-95th percentile (MemWorld's) of a sample, eased so it doesn't flicker scan to scan. */
-    #updateRange(positions: Float32Array, intensity: Uint8Array | undefined, transform: THREE.Matrix4 | null) {
+    #updateRange(positions: Float32Array, intensity: Uint8Array | undefined, transform: Matrix4 | null) {
         const look = this.#settings.get().look
         const count = positions.length / 3
         if (!count) {
@@ -469,7 +470,7 @@ class FrameCloud {
         if (look.colorMode === "intensity") {
             ;[low, high] = intensity ? [0, 255] : [0, 1]
         } else {
-            const e = transform?.elements ?? new THREE.Matrix4().elements
+            const e = transform?.elements ?? new Matrix4().elements
             const step = Math.max(1, Math.floor(count / 2048))
             const samples: number[] = []
             const sensor = [e[12], e[13], e[14]]
@@ -545,7 +546,7 @@ class FrameCloud {
 /** A cloud topic: one subscription, each scan handed to its frame's FrameCloud (made on the frame's first scan, dropped
  * when the frame has sent nothing for TOPIC_FORGET_MS, the rule a topic is forgotten by). */
 class CloudLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #clouds = new Map<string, FrameCloud>()
     #shared: TopicShare = {
         budget: () => Math.floor(this.settings.get().maxPoints / Math.max(1, this.#clouds.size)),

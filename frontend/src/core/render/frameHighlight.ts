@@ -1,6 +1,6 @@
 // One TF frame picked out in the 3D view (the TF panel's hovered row): big axes drawn over everything, with a halo
 // behind them and the frame's name, following the frame as it moves. Works whether or not a TF layer is on.
-import * as THREE from "three"
+import { Color, Group, Vector3 } from "three"
 import { FatLines } from "dimos-react/three"
 import { LabelPool } from "dimos-react/three"
 import type { Viewer } from "dimos-react/three"
@@ -18,7 +18,7 @@ export class FrameHighlight {
     #axes: FatLines
     #halo: FatLines
     #label = new LabelPool("dr-scene-label dr-highlight")
-    #group = new THREE.Group()
+    #group = new Group()
 
     constructor(readonly viewer: Viewer, readonly tf: TfTree) {
         // the glow: the same axes, wide and faint, behind them
@@ -51,10 +51,10 @@ export class FrameHighlight {
         this.#halo.clear()
         this.#label.begin()
         if (frame && matrix) {
-            const origin = new THREE.Vector3().setFromMatrixPosition(matrix)
-            const tip = new THREE.Vector3()
-            const colors = [new THREE.Color(0xff4d4d), new THREE.Color(0x3ddc6a), new THREE.Color(0x4d8dff)] // theme-ok: no theme var has this color in every theme, so a var would change the look
-            const axes = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)]
+            const origin = new Vector3().setFromMatrixPosition(matrix)
+            const tip = new Vector3()
+            const colors = [new Color(0xff4d4d), new Color(0x3ddc6a), new Color(0x4d8dff)] // theme-ok: no theme var has this color in every theme, so a var would change the look
+            const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
             axes.forEach((axis, index) => {
                 tip.copy(axis).multiplyScalar(AXES_METERS).applyMatrix4(matrix)
                 this.#axes.push(origin.x, origin.y, origin.z, tip.x, tip.y, tip.z, colors[index])

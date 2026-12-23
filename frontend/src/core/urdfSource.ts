@@ -19,7 +19,7 @@
 // cached but goes stale only when the description changes (dimos's UrdfManager dropped ?hash= on 10-23).
 //
 // Splat files (core/splats.ts) come the same way and are kept apart from the meshes.
-import type * as THREE from "three"
+import type { BufferGeometry, Texture } from "three"
 import { decode, encode } from "./lcm/lcm.ts"
 import { Store } from "./store.ts"
 import { type Connection, dimosKey, Priority, type Publisher } from "./transport.ts"
@@ -71,9 +71,9 @@ export interface UrdfState {
 export class UrdfSource {
     readonly state = new Store<UrdfState>({ description: null, meshesLoaded: 0, meshesWanted: 0, meshVersion: 0, problem: null, drawing: 0, armDraws: false })
     /** loaded meshes by URI (as the URDF names them), shared by every model built from the description (never disposed by a model) */
-    readonly geometries = new Map<string, THREE.BufferGeometry>()
+    readonly geometries = new Map<string, BufferGeometry>()
     /** images a material named, decoded ready to be tiled over a shape */
-    readonly textures = new Map<string, THREE.Texture>()
+    readonly textures = new Map<string, Texture>()
     /** loaded splat files by URI, likewise */
     readonly splats = new Map<string, SplatAsset>()
     /** the description's text as it came (URDF XML or a USD layer), so the same one isn't parsed twice */

@@ -1,7 +1,7 @@
 // nav_msgs.OccupancyGrid (costmaps, 2D maps): one textured plane at the grid's origin. A costmap is drawn like the
 // Map Builder's floor plan: a dark navy floor where it's free, costs as dimmer-to-brighter cyan, lethal cells as a bright
 // cyan rim around a dimmer body; unknown is clear. The texture is rebuilt in place, never reallocated for a same-size grid.
-import * as THREE from "three"
+import { DataTexture, DoubleSide, Group, Matrix4, Mesh, MeshBasicMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { placeInFixedFrame, poseMatrix, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -25,9 +25,9 @@ const LETHAL = 100
 const mix = (a: number[], b: number[], t: number) => a.map((value, index) => value + (b[index] - value) * t)
 
 class GridLayer {
-    readonly root = new THREE.Group()
-    #mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
-    #texture: THREE.DataTexture | null = null
+    readonly root = new Group()
+    #mesh: Mesh<PlaneGeometry, MeshBasicMaterial>
+    #texture: DataTexture | null = null
     #stop: () => void
     #frame: string | null = null
     /** the shown message's header stamp (ms): where an Instant placement holds it */
@@ -35,7 +35,7 @@ class GridLayer {
     #lut = new Uint8Array(256 * 4)
 
     constructor(readonly context: LayerContext, readonly topic: Topic, readonly settings: Store<GridSettings>) {
-        this.#mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }))
+        this.#mesh = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ transparent: true, depthWrite: false, side: DoubleSide }))
         this.#mesh.matrixAutoUpdate = false
         this.root.add(this.#mesh)
         settings.subscribe(() => {
@@ -82,9 +82,9 @@ class GridLayer {
         this.#stamp = stampMsOf(grid)
         if (!this.#texture || this.#texture.image.width !== width || this.#texture.image.height !== height) {
             this.#texture?.dispose()
-            this.#texture = new THREE.DataTexture(new Uint8Array(width * height * 4), width, height)
-            this.#texture.magFilter = THREE.NearestFilter
-            this.#texture.colorSpace = THREE.SRGBColorSpace
+            this.#texture = new DataTexture(new Uint8Array(width * height * 4), width, height)
+            this.#texture.magFilter = NearestFilter
+            this.#texture.colorSpace = SRGBColorSpace
             this.#mesh.material.map = this.#texture
             this.#mesh.material.needsUpdate = true
         }
@@ -109,9 +109,9 @@ class GridLayer {
         }
         this.#texture.needsUpdate = true
         // the plane spans the grid, its corner at the origin pose (cell (0,0) is the first row of data)
-        const size = new THREE.Vector3(width * resolution, height * resolution, 1)
-        const center = new THREE.Matrix4().makeTranslation(size.x / 2, size.y / 2, this.settings.get().lift)
-        this.#mesh.matrix.copy(poseMatrix(origin)).multiply(center).multiply(new THREE.Matrix4().makeScale(size.x, size.y, 1))
+        const size = new Vector3(width * resolution, height * resolution, 1)
+        const center = new Matrix4().makeTranslation(size.x / 2, size.y / 2, this.settings.get().lift)
+        this.#mesh.matrix.copy(poseMatrix(origin)).multiply(center).multiply(new Matrix4().makeScale(size.x, size.y, 1))
         this.context.setStatus({ info: `${width}×${height} @ ${resolution.toFixed(2)} m · ${this.#frame || "no frame"}` })
         this.context.viewer.noteData(timestamp)
     }

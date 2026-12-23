@@ -2,7 +2,7 @@
 // (core/namedLocations.ts) and nothing else: the page publishes each edit straight onto the module's topic and draws the
 // list the module sends back, so every page and the recording see the same thing. Drawn here as a marker plus its text,
 // placed through TF like the annotations. With no module running there are no labels and an edit is refused.
-import * as THREE from "three"
+import { Group, Matrix4, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from "three"
 import { LabelPool } from "dimos-react/three"
 import { Store } from "./store.ts"
 import type { ViewerApp } from "./app.ts"
@@ -24,11 +24,11 @@ const COLOR = "#ffd166" // theme-ok: no theme var has this color in every theme,
 export class LocationLabels {
     /** what's drawn: the module's locations, empty until it sends them */
     readonly list = new Store<LocationLabel[]>([])
-    readonly group = new THREE.Group()
+    readonly group = new Group()
     #text = new LabelPool("dr-scene-label dr-note")
-    #markers = new Map<string, THREE.Mesh>()
-    #geometry = new THREE.SphereGeometry(0.07, 16, 12)
-    #material = new THREE.MeshBasicMaterial({ color: COLOR, depthTest: false, transparent: true })
+    #markers = new Map<string, Mesh>()
+    #geometry = new SphereGeometry(0.07, 16, 12)
+    #material = new MeshBasicMaterial({ color: COLOR, depthTest: false, transparent: true })
 
     constructor(readonly app: ViewerApp, readonly named: NamedLocations) {
         named.state.subscribe(() => this.#show())
@@ -50,7 +50,7 @@ export class LocationLabels {
         }
         for (const label of labels) {
             if (!this.#markers.has(label.id)) {
-                const marker = new THREE.Mesh(this.#geometry, this.#material)
+                const marker = new Mesh(this.#geometry, this.#material)
                 marker.renderOrder = 11
                 this.group.add(marker)
                 this.#markers.set(label.id, marker)
@@ -60,10 +60,10 @@ export class LocationLabels {
     }
 
     /** Where a label is in the current fixed frame, or null without a TF path. */
-    position(label: LocationLabel): THREE.Vector3 | null {
+    position(label: LocationLabel): Vector3 | null {
         const fixed = this.app.viewer.fixedFrame
-        const transform = label.frame_id === fixed ? new THREE.Matrix4() : this.app.tf.lookup(label.frame_id, fixed)
-        return transform ? new THREE.Vector3(...label.position).applyMatrix4(transform) : null
+        const transform = label.frame_id === fixed ? new Matrix4() : this.app.tf.lookup(label.frame_id, fixed)
+        return transform ? new Vector3(...label.position).applyMatrix4(transform) : null
     }
 
     #place() {
@@ -82,13 +82,13 @@ export class LocationLabels {
                 marker.position.copy(position)
                 this.app.viewer.requestRender()
             }
-            this.#text.place(label.label, position.clone().add(new THREE.Vector3(0, 0, 0.3)), COLOR)
+            this.#text.place(label.label, position.clone().add(new Vector3(0, 0, 0.3)), COLOR)
         }
         this.#text.end()
     }
 
     /** `point` in `frame`, re-expressed through TF in the frame the module's list is in (as is, while the list is empty: the module re-expresses it). */
-    #inListFrame(point: THREE.Vector3, frame: string): { frame_id: string; position: [number, number, number] } {
+    #inListFrame(point: Vector3, frame: string): { frame_id: string; position: [number, number, number] } {
         const target = this.named.frame ?? frame
         if (frame === target) {
             return { frame_id: target, position: point.toArray() }
@@ -107,7 +107,7 @@ export class LocationLabels {
     }
 
     /** Adds a location at `point` (in `frame`), onto the module's topic. */
-    async create(text: string, point: THREE.Vector3, frame = this.app.viewer.fixedFrame): Promise<void> {
+    async create(text: string, point: Vector3, frame = this.app.viewer.fixedFrame): Promise<void> {
         this.#taken(text)
         await this.named.publish(withLocation(this.named.current, { label: text, ...this.#inListFrame(point, frame), orientation: [0, 0, 0, 1] }))
     }
@@ -132,7 +132,7 @@ export class LocationLabels {
         }
         if (action === "add") {
             const [x, y, z = 0] = position!
-            await this.create(label!.trim(), new THREE.Vector3(x, y, z), frame_id || undefined)
+            await this.create(label!.trim(), new Vector3(x, y, z), frame_id || undefined)
         } else if (action === "rename") {
             await this.rename(found!, label!.trim())
         } else if (action === "remove") {

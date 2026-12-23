@@ -3,7 +3,8 @@
 // their URDF origins; a link with no TF frame follows its parent through the joint's origin. Meshes fill in as they arrive.
 // A visual naming a splat file (a scene: a Gaussian-splat home next to its collision meshes) is drawn with Spark. A
 // link's <group> (core/urdf.ts) puts it in a row of its own, apart from the robot's.
-import * as THREE from "three"
+import { Group } from "three"
+import type { Matrix4 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import type { LayerEntry, LayerManager } from "../core/layers/manager.ts"
 import { LayerStatusLine, Row } from "../ui/LayersPanel.tsx"
@@ -35,7 +36,7 @@ export interface RobotModelSettings {
 }
 
 class RobotModelLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #source: UrdfSource
     #release: () => void
     #stopState: () => void
@@ -158,7 +159,7 @@ class RobotModelLayer {
         this.#tfVersion = this.context.tf.version
         this.#fixedFrame = frame.fixedFrame
         // every link at its TF frame; one without a frame at its parent's through the joint's origin (parents come first)
-        const poses = new Map<string, THREE.Matrix4>()
+        const poses = new Map<string, Matrix4>()
         const inFixed = inFrame
         const relative = (child: string, parent: string) => {
             const childPose = inFixed(child), parentPose = inFixed(parent)

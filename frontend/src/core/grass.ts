@@ -3,7 +3,7 @@
 // in the vertex shader (nothing per blade on the CPU after it's built). Visual only: never picked, casts no shadow.
 // The same technique as World Builder's editor (src/editor/nature.ts there), after threejsresources.com/guides/grass,
 // smythdesign.com/blog/stylized-grass-webgl and Ghost of Tsushima's grass talk.
-import * as THREE from "three"
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, MathUtils, Matrix4, MeshStandardMaterial, Quaternion, SRGBColorSpace, Vector3 } from "three"
 
 /** blades per square meter at density 1, and the cap on one field's blades at density 1 */
 export const BLADES_PER_M2 = 160
@@ -26,8 +26,8 @@ export interface HeightField {
 /** The field's surface height at (x, y) in its own frame (bilinear between samples; clamped at the edges). */
 export function heightAt(field: HeightField, x: number, y: number): number {
     const [rx, ry, top] = field.size
-    const u = THREE.MathUtils.clamp(((x + rx) / (2 * rx)) * (field.ncol - 1), 0, field.ncol - 1)
-    const v = THREE.MathUtils.clamp(((y + ry) / (2 * ry)) * (field.nrow - 1), 0, field.nrow - 1)
+    const u = MathUtils.clamp(((x + rx) / (2 * rx)) * (field.ncol - 1), 0, field.ncol - 1)
+    const v = MathUtils.clamp(((y + ry) / (2 * ry)) * (field.nrow - 1), 0, field.nrow - 1)
     // the cell's lower-left sample (a 1-sample field has a single cell)
     const col = Math.max(0, Math.min(Math.floor(u), field.ncol - 2))
     const row = Math.max(0, Math.min(Math.floor(v), field.nrow - 2))
@@ -76,7 +76,7 @@ export function placeBlades(field: HeightField, count: number): Blade[] {
         const clump = hash(Math.floor(x * 1.3), Math.floor(y * 1.3))
         // shorter toward the edges: a soft fringe rather than a carpet's cut
         const edge = Math.min(sx - Math.abs(x), sy - Math.abs(y))
-        const fringe = THREE.MathUtils.smoothstep(edge, 0, 0.9)
+        const fringe = MathUtils.smoothstep(edge, 0, 0.9)
         blades.push({
             x,
             y,
@@ -91,7 +91,7 @@ export function placeBlades(field: HeightField, count: number): Blade[] {
 }
 
 /** one blade, 1 tall along +z: three tapered segments, slightly curved, its root dark and its tip light */
-function bladeGeometry(): THREE.BufferGeometry {
+function bladeGeometry(): BufferGeometry {
     const levels = [0, 0.35, 0.7, 1]
     const halfWidth = [0.5, 0.42, 0.25, 0]
     const positions: number[] = []
@@ -106,17 +106,17 @@ function bladeGeometry(): THREE.BufferGeometry {
             colors.push(shade, shade, shade * warm)
         }
     }
-    const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3))
+    const geometry = new BufferGeometry()
+    geometry.setAttribute("position", new Float32BufferAttribute(positions, 3))
+    geometry.setAttribute("color", new Float32BufferAttribute(colors, 3))
     // every normal up: the blade shades like the ground it grows from, so a meadow reads soft, not noisy
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(positions.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3))
+    geometry.setAttribute("normal", new Float32BufferAttribute(positions.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3))
     geometry.setIndex([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 4, 5, 6])
     return geometry
 }
 
-function grassMaterial(): THREE.MeshStandardMaterial {
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: THREE.DoubleSide })
+function grassMaterial(): MeshStandardMaterial {
+    const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, side: DoubleSide })
     material.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = windTime
         shader.vertexShader = shader.vertexShader
@@ -142,24 +142,24 @@ function grassMaterial(): THREE.MeshStandardMaterial {
  * Grass for one height field, allocated for MAX_DENSITY: set `mesh.count = bladeCount(area, density)` to thin it.
  * `color` is the field's green. A child of the field's mesh, so it shares its pose.
  */
-export function grassFor(field: HeightField, color: THREE.Color): { mesh: THREE.InstancedMesh; area: number } {
+export function grassFor(field: HeightField, color: Color): { mesh: InstancedMesh; area: number } {
     const area = 4 * field.size[0] * field.size[1]
     const capacity = bladeCount(area, MAX_DENSITY)
-    const mesh = new THREE.InstancedMesh(bladeGeometry(), grassMaterial(), Math.max(capacity, 1))
-    const hsl = color.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
-    const matrix = new THREE.Matrix4()
-    const rotation = new THREE.Quaternion()
-    const axis = new THREE.Vector3(0, 0, 1)
-    const tint = new THREE.Color()
+    const mesh = new InstancedMesh(bladeGeometry(), grassMaterial(), Math.max(capacity, 1))
+    const hsl = color.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace)
+    const matrix = new Matrix4()
+    const rotation = new Quaternion()
+    const axis = new Vector3(0, 0, 1)
+    const tint = new Color()
     placeBlades(field, capacity).forEach((blade, i) => {
         rotation.setFromAxisAngle(axis, blade.yaw)
-        matrix.compose(new THREE.Vector3(blade.x, blade.y, blade.z), rotation, new THREE.Vector3(blade.width, blade.width, blade.height))
+        matrix.compose(new Vector3(blade.x, blade.y, blade.z), rotation, new Vector3(blade.width, blade.width, blade.height))
         mesh.setMatrixAt(i, matrix)
         tint.setHSL(
             hsl.h + (blade.clump - 0.5) * 0.035 + (hash(i, 1.9) - 0.5) * 0.012,
             Math.min(1, hsl.s * (1.08 + (blade.clump - 0.5) * 0.15)),
             Math.min(0.85, hsl.l * (1.12 + (blade.clump - 0.5) * 0.12 + (hash(i, 2.7) - 0.5) * 0.08)),
-            THREE.SRGBColorSpace,
+            SRGBColorSpace,
         )
         mesh.setColorAt(i, tint)
     })

@@ -1,5 +1,5 @@
 // geometry_msgs.PoseArray (candidate poses, particle clouds, waypoints): an arrow per pose along its +x.
-import * as THREE from "three"
+import { Group, Matrix4, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { colorFor, placeInFixedFrame, poseMatrix, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -14,7 +14,7 @@ export interface ArrowSettings {
 }
 
 class PoseArrayLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #lines: FatLines
     #stop: () => void
     #frame: string | null = null
@@ -31,9 +31,9 @@ class PoseArrayLayer {
             }
             const { length } = settings.get()
             this.#lines.clear()
-            const matrix = new THREE.Matrix4()
-            const points = [new THREE.Vector3(), new THREE.Vector3(length, 0, 0), new THREE.Vector3(length * 0.7, length * 0.2, 0), new THREE.Vector3(length * 0.7, -length * 0.2, 0)]
-            const placed = points.map(() => new THREE.Vector3())
+            const matrix = new Matrix4()
+            const points = [new Vector3(), new Vector3(length, 0, 0), new Vector3(length * 0.7, length * 0.2, 0), new Vector3(length * 0.7, -length * 0.2, 0)]
+            const placed = points.map(() => new Vector3())
             for (const pose of last.poses ?? []) {
                 poseMatrix(pose, matrix)
                 points.forEach((point, index) => placed[index].copy(point).applyMatrix4(matrix))

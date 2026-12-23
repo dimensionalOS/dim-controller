@@ -4,7 +4,8 @@
 // backend's events arrive on zenoh (dim-app's appEvents: the frontend topic `events`); this page GETs what they change
 // on load and whenever the connection comes back, and reports itself (POST api/pages/<id>) so captures come to it.
 import { themeColors } from "dimos-react"
-import * as THREE from "three"
+import { BoxGeometry, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from "three"
+import type { Material } from "three"
 import { decode, headerFrameId } from "./lcm/lcm.ts"
 import { LabelPool } from "dimos-react/three"
 import type { Topic } from "./transport.ts"
@@ -42,7 +43,7 @@ interface CameraInfo {
 type Bbox = [number, number, number, number]
 
 // optical (x right, y down, z forward) → body (x forward, y left, z up)
-const OPTICAL_TO_BODY = new THREE.Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1)
+const OPTICAL_TO_BODY = new Matrix4().set(0, 0, 1, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 0, 1)
 const DEFAULT_COLOR = "#ffd166" // theme-ok: no theme var has this color in every theme, so a var would change the look
 const GRID_STEP = 50
 
@@ -56,10 +57,10 @@ const pageId = Math.random().toString(36).slice(2, 10)
 const REPORT_MS = 5000
 
 export class AgentLink {
-    readonly group = new THREE.Group()
+    readonly group = new Group()
     #labels = new LabelPool("dr-scene-label dr-note")
     #annotations: Annotation[] = []
-    #objects = new Map<string, { root: THREE.Group; key: string }>()
+    #objects = new Map<string, { root: Group; key: string }>()
     #camera: { topic: Topic; element: HTMLVideoElement } | null = null
     #info: CameraInfo | null = null
     #infoTopic: string | null = null
@@ -146,9 +147,9 @@ export class AgentLink {
             if (!wanted.has(id)) {
                 object.root.removeFromParent()
                 object.root.traverse((child) => {
-                    const mesh = child as THREE.Mesh
+                    const mesh = child as Mesh
                     mesh.geometry?.dispose()
-                    ;(mesh.material as THREE.Material | undefined)?.dispose?.()
+                    ;(mesh.material as Material | undefined)?.dispose?.()
                 })
                 this.#objects.delete(id)
             }
@@ -160,12 +161,12 @@ export class AgentLink {
                 continue
             }
             existing?.root.removeFromParent()
-            const color = new THREE.Color(annotation.color || DEFAULT_COLOR)
-            const geometry = new THREE.BoxGeometry(...annotation.size)
-            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geometry), new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true }))
+            const color = new Color(annotation.color || DEFAULT_COLOR)
+            const geometry = new BoxGeometry(...annotation.size)
+            const edges = new LineSegments(new EdgesGeometry(geometry), new LineBasicMaterial({ color, depthTest: false, transparent: true }))
             edges.renderOrder = 10
-            const fill = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, depthWrite: false }))
-            const root = new THREE.Group()
+            const fill = new Mesh(geometry, new MeshBasicMaterial({ color, transparent: true, opacity: 0.14, depthWrite: false }))
+            const root = new Group()
             root.matrixAutoUpdate = false
             root.add(fill, edges)
             this.group.add(root)
@@ -175,12 +176,12 @@ export class AgentLink {
     }
 
     /** The annotation's pose in the fixed frame, or null without a TF path. */
-    #pose(annotation: Annotation): THREE.Matrix4 | null {
+    #pose(annotation: Annotation): Matrix4 | null {
         const transform = this.app.tf.lookup(annotation.frame || this.app.viewer.fixedFrame, this.app.viewer.fixedFrame)
         if (!transform) {
             return null
         }
-        const local = new THREE.Matrix4().makeRotationZ(annotation.yaw || 0).setPosition(...annotation.center)
+        const local = new Matrix4().makeRotationZ(annotation.yaw || 0).setPosition(...annotation.center)
         return transform.clone().multiply(local)
     }
 
@@ -201,7 +202,7 @@ export class AgentLink {
                 object.root.matrixWorldNeedsUpdate = true
                 this.app.viewer.requestRender()
             }
-            const top = new THREE.Vector3(0, 0, annotation.size[2] / 2 + 0.12).applyMatrix4(pose)
+            const top = new Vector3(0, 0, annotation.size[2] / 2 + 0.12).applyMatrix4(pose)
             const text = [annotation.label || annotation.id, annotation.note].filter(Boolean).join("\n")
             this.#labels.place(text, top, annotation.color || DEFAULT_COLOR)
         }
@@ -281,7 +282,7 @@ export class AgentLink {
     }
 
     /** The camera frame's pose in the fixed frame, in optical convention (z forward, x right, y down). */
-    #cameraPose(info: CameraInfo): THREE.Matrix4 | null {
+    #cameraPose(info: CameraInfo): Matrix4 | null {
         const transform = this.app.tf.lookup(info.frame, this.app.viewer.fixedFrame)
         if (!transform) {
             return null
@@ -335,8 +336,8 @@ export class AgentLink {
         }
         const info = this.#info
         const pose = info ? this.#cameraPose(info) : null
-        const position = pose ? new THREE.Vector3().setFromMatrixPosition(pose) : null
-        const quaternion = pose ? new THREE.Quaternion().setFromRotationMatrix(pose) : null
+        const position = pose ? new Vector3().setFromMatrixPosition(pose) : null
+        const quaternion = pose ? new Quaternion().setFromRotationMatrix(pose) : null
         return {
             topic: camera.topic.name,
             width,
@@ -367,7 +368,7 @@ export class AgentLink {
             if (!pose) {
                 continue
             }
-            const top = new THREE.Vector3(0, 0, annotation.size[2] / 2 + 0.12).applyMatrix4(pose).project(viewer.camera)
+            const top = new Vector3(0, 0, annotation.size[2] / 2 + 0.12).applyMatrix4(pose).project(viewer.camera)
             if (top.z > 1) {
                 continue
             }
@@ -381,7 +382,7 @@ export class AgentLink {
             context.fillText(text, x - width / 2, y)
         }
         const camera = viewer.camera
-        const fx = (canvas.height / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
+        const fx = (canvas.height / 2) / Math.tan(MathUtils.degToRad(camera.fov) / 2)
         return {
             fixedFrame: viewer.fixedFrame,
             camera: {
@@ -407,8 +408,8 @@ export class AgentLink {
         if (!matrix) {
             return null
         }
-        const position = new THREE.Vector3().setFromMatrixPosition(matrix)
-        const forward = new THREE.Vector3(1, 0, 0).transformDirection(matrix)
+        const position = new Vector3().setFromMatrixPosition(matrix)
+        const forward = new Vector3(1, 0, 0).transformDirection(matrix)
         return { frame: this.app.viewer.fixedFrame, position: position.toArray().map((v) => round(v)), yaw: round(Math.atan2(forward.y, forward.x), 3), convention: "yaw: radians about +z, 0 = +x" }
     }
 
@@ -433,9 +434,9 @@ export class AgentLink {
         const open = { left: x1 <= edge, top: y1 <= edge, right: x2 >= info.width - edge, bottom: y2 >= info.height - edge }
         const inverse = pose.clone().invert()
         const points = this.#cloudInFixedFrame()
-        const ground = groundLevel(points, new THREE.Vector3().setFromMatrixPosition(pose))
-        const hits: { point: THREE.Vector3; depth: number }[] = []
-        const local = new THREE.Vector3()
+        const ground = groundLevel(points, new Vector3().setFromMatrixPosition(pose))
+        const hits: { point: Vector3; depth: number }[] = []
+        const local = new Vector3()
         for (const point of points) {
             local.copy(point).applyMatrix4(inverse)
             if (local.z < 0.2) {
@@ -450,8 +451,8 @@ export class AgentLink {
         }
         const cluster = frontObject(hits)
         if (cluster.length >= 8) {
-            const low = new THREE.Vector3(Infinity, Infinity, Infinity)
-            const high = new THREE.Vector3(-Infinity, -Infinity, -Infinity)
+            const low = new Vector3(Infinity, Infinity, Infinity)
+            const high = new Vector3(-Infinity, -Infinity, -Infinity)
             for (const hit of cluster) {
                 low.min(hit.point)
                 high.max(hit.point)
@@ -476,15 +477,15 @@ export class AgentLink {
         if (open.bottom) {
             return { error: "no lidar points in that box and its bottom is cut off by the image edge, so the floor contact is unknown" }
         }
-        const camera = new THREE.Vector3().setFromMatrixPosition(pose)
-        const rayAt = (u: number, v: number) => new THREE.Vector3((u - info.cx) / info.fx, (v - info.cy) / info.fy, 1).transformDirection(pose)
+        const camera = new Vector3().setFromMatrixPosition(pose)
+        const rayAt = (u: number, v: number) => new Vector3((u - info.cx) / info.fx, (v - info.cy) / info.fy, 1).transformDirection(pose)
         const foot = rayAt((x1 + x2) / 2, y2)
         if (foot.z >= -1e-3) {
             return { error: "the box's bottom is above the horizon, so it can't be on the floor" }
         }
         const distance = (ground - camera.z) / foot.z
         const base = camera.clone().addScaledVector(foot, distance)
-        const depth = new THREE.Vector3().subVectors(base, camera).applyMatrix4(new THREE.Matrix4().extractRotation(inverse)).z
+        const depth = new Vector3().subVectors(base, camera).applyMatrix4(new Matrix4().extractRotation(inverse)).z
         const height = (y2 - y1) * depth / info.fy
         const width = (x2 - x1) * depth / info.fx
         return {
@@ -498,7 +499,7 @@ export class AgentLink {
         }
     }
 
-    #cloudInFixedFrame(): THREE.Vector3[] {
+    #cloudInFixedFrame(): Vector3[] {
         const cloud = this.#cloud
         if (!cloud || cloud.frame === null) {
             return []
@@ -507,9 +508,9 @@ export class AgentLink {
         if (!transform) {
             return []
         }
-        const points: THREE.Vector3[] = []
+        const points: Vector3[] = []
         for (let index = 0; index + 2 < cloud.positions.length; index += 3) {
-            points.push(new THREE.Vector3(cloud.positions[index], cloud.positions[index + 1], cloud.positions[index + 2]).applyMatrix4(transform))
+            points.push(new Vector3(cloud.positions[index], cloud.positions[index + 1], cloud.positions[index + 2]).applyMatrix4(transform))
         }
         return points
     }

@@ -1,20 +1,21 @@
 // The 3D view's chase camera: following a frame, the camera turns with the frame's heading (yaw) only, so the world
 // stays level (no pitch or roll from the frame), like a third-person game camera. Orbit and zoom stay an offset from it.
-import * as THREE from "three"
+import { MathUtils, Vector3 } from "three"
+import type { Matrix4, Object3D } from "three"
 
 /** a frame that looks straight up or down this nearly (its forward axis' share on the ground) has no heading to follow */
 const MIN_GROUND_SHARE = 0.1
 /** the chase spring's smoothing time, seconds: a critically damped spring, so turns ease in and out with no overshoot */
 const SMOOTH_SECONDS = 0.6
 /** a heading this far (radians) from where the camera points is a turn worth following; less is gait sway and TF noise */
-const DEADBAND = THREE.MathUtils.degToRad(12)
+const DEADBAND = MathUtils.degToRad(12)
 /** ...once it's held that far off this long, seconds (a debounce: a wobble out and back doesn't move the camera) */
 const DEBOUNCE_SECONDS = 0.35
 /** a heading this far off is followed at once, no debounce */
-const FOLLOW_NOW = THREE.MathUtils.degToRad(45)
+const FOLLOW_NOW = MathUtils.degToRad(45)
 /** the chase ends when the camera's within this of the heading and has stopped turning (radians, radians/second) */
-const SETTLED = THREE.MathUtils.degToRad(1)
-const SETTLED_RATE = THREE.MathUtils.degToRad(2)
+const SETTLED = MathUtils.degToRad(1)
+const SETTLED_RATE = MathUtils.degToRad(2)
 /** a gap this long (seconds) is a fresh start: no gliding there */
 const SNAP_GAP_SECONDS = 1
 
@@ -27,7 +28,7 @@ export function isOpticalFrame(frame: string): boolean {
  * Which way a frame faces on the ground, radians about the fixed frame's z (0 = +x, counterclockwise), or null when
  * it looks (nearly) straight up or down. Its forward axis is z for an optical frame, x for a body frame.
  */
-export function headingOf(pose: THREE.Matrix4, frame: string): number | null {
+export function headingOf(pose: Matrix4, frame: string): number | null {
     const e = pose.elements
     // column 2 (z) or column 0 (x) of the rotation, in the fixed frame
     const [x, y, z] = isOpticalFrame(frame) ? [e[8], e[9], e[10]] : [e[0], e[1], e[2]]
@@ -114,15 +115,15 @@ export class ChaseHeading {
 }
 
 /** Turns the camera `angle` radians about the world's up (z) around `pivot`, so the view stays level. */
-export function turnAbout(camera: THREE.Object3D, pivot: THREE.Vector3, angle: number) {
-    const offset = camera.position.clone().sub(pivot).applyAxisAngle(new THREE.Vector3(0, 0, 1), angle)
+export function turnAbout(camera: Object3D, pivot: Vector3, angle: number) {
+    const offset = camera.position.clone().sub(pivot).applyAxisAngle(new Vector3(0, 0, 1), angle)
     camera.position.copy(pivot).add(offset)
 }
 
 /** Where the camera goes to look at `target` from behind `heading`, `distance` away and `elevation` radians above. */
-export function behind(target: THREE.Vector3, heading: number, distance: number, elevation = 0.45): THREE.Vector3 {
+export function behind(target: Vector3, heading: number, distance: number, elevation = 0.45): Vector3 {
     const ground = distance * Math.cos(elevation)
-    return new THREE.Vector3(target.x - ground * Math.cos(heading), target.y - ground * Math.sin(heading), target.z + distance * Math.sin(elevation))
+    return new Vector3(target.x - ground * Math.cos(heading), target.y - ground * Math.sin(heading), target.z + distance * Math.sin(elevation))
 }
 
 /** Whether `frame` is the robot's base frame or rides on it (below it in the TF tree): it moves and turns with the robot. */

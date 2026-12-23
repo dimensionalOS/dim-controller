@@ -1,5 +1,5 @@
 // nav_msgs.Path (planned paths): a thick line through the poses, placed by its header's frame.
-import * as THREE from "three"
+import { Group } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { colorFor, placeInFixedFrame, subscribeDecoded } from "../core/layers/helpers.ts"
 import { stampMsOf } from "../core/layers/placement.ts"
@@ -16,7 +16,7 @@ export interface PathSettings {
 }
 
 class PathLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #lines: FatLines
     #stop: () => void
     #frame: string | null = null

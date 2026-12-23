@@ -1,5 +1,6 @@
 // Shared bits for layer files: placing by TF, decoding raw subscriptions, colors.
-import * as THREE from "three"
+import { Color, Matrix4, Quaternion, Vector3 } from "three"
+import type { Material, Mesh, Object3D } from "three"
 import { decode, type LcmValue } from "../lcm/lcm.ts"
 import type { LayerContext } from "./registry.ts"
 import { placementMatrix } from "./placement.ts"
@@ -9,7 +10,7 @@ import type { Topic } from "../transport.ts"
  * Sets `object.matrix` to T_fixed_frame as the layer's Placement says (data stamped `stampMs`: core/layers/placement.ts)
  * and shows it; with no TF path it hides the object and reports why. Returns whether it could be placed.
  */
-export function placeInFixedFrame(context: LayerContext, object: THREE.Object3D, frame: string, fixedFrame: string, stampMs: number | null = null): boolean {
+export function placeInFixedFrame(context: LayerContext, object: Object3D, frame: string, fixedFrame: string, stampMs: number | null = null): boolean {
     const matrix = placeMatrix(context, frame, fixedFrame, stampMs)
     if (!matrix) {
         if (object.visible) {
@@ -30,7 +31,7 @@ export function placeInFixedFrame(context: LayerContext, object: THREE.Object3D,
 }
 
 /** T_fixed_frame for this layer's data in `frame` stamped `stampMs`, as its Placement says; null with no TF path. */
-export function placeMatrix(context: LayerContext, frame: string, fixedFrame: string, stampMs: number | null): THREE.Matrix4 | null {
+export function placeMatrix(context: LayerContext, frame: string, fixedFrame: string, stampMs: number | null): Matrix4 | null {
     return placementMatrix(context, context.placement(), frame, fixedFrame, stampMs)
 }
 
@@ -51,36 +52,36 @@ export function subscribeDecoded(context: LayerContext, topic: Topic, options: {
 }
 
 /** A geometry_msgs Pose (position + orientation) as a Matrix4. */
-export function poseMatrix(pose: LcmValue, out = new THREE.Matrix4()): THREE.Matrix4 {
+export function poseMatrix(pose: LcmValue, out = new Matrix4()): Matrix4 {
     const position = pose?.position ?? {}
     const orientation = pose?.orientation ?? {}
-    const quaternion = new THREE.Quaternion(orientation.x ?? 0, orientation.y ?? 0, orientation.z ?? 0, orientation.w ?? 1)
+    const quaternion = new Quaternion(orientation.x ?? 0, orientation.y ?? 0, orientation.z ?? 0, orientation.w ?? 1)
     if (quaternion.lengthSq() < 1e-12) {
         quaternion.set(0, 0, 0, 1)
     }
-    return out.compose(new THREE.Vector3(position.x ?? 0, position.y ?? 0, position.z ?? 0), quaternion.normalize(), new THREE.Vector3(1, 1, 1))
+    return out.compose(new Vector3(position.x ?? 0, position.y ?? 0, position.z ?? 0), quaternion.normalize(), new Vector3(1, 1, 1))
 }
 
 /** std_msgs ColorRGBA → THREE.Color + alpha. */
-export function rgba(color: LcmValue): { color: THREE.Color; alpha: number } {
-    return { color: new THREE.Color(color?.r ?? 1, color?.g ?? 1, color?.b ?? 1), alpha: color?.a ?? 1 }
+export function rgba(color: LcmValue): { color: Color; alpha: number } {
+    return { color: new Color(color?.r ?? 1, color?.g ?? 1, color?.b ?? 1), alpha: color?.a ?? 1 }
 }
 
 /** A stable, distinct color per name (for paths, robots, boxes of one class). */
-export function colorFor(name: string): THREE.Color {
+export function colorFor(name: string): Color {
     let hash = 0
     for (const char of name) {
         hash = (hash * 31 + char.charCodeAt(0)) | 0
     }
-    return new THREE.Color().setHSL(((hash >>> 0) % 360) / 360, 0.75, 0.6)
+    return new Color().setHSL(((hash >>> 0) % 360) / 360, 0.75, 0.6)
 }
 
 /** Disposes geometries and materials under an object. */
-export function disposeTree(object: THREE.Object3D) {
+export function disposeTree(object: Object3D) {
     object.traverse((child) => {
-        const mesh = child as THREE.Mesh
+        const mesh = child as Mesh
         mesh.geometry?.dispose()
-        const material = mesh.material as THREE.Material | THREE.Material[] | undefined
+        const material = mesh.material as Material | Material[] | undefined
         if (Array.isArray(material)) {
             material.forEach((item) => item.dispose())
         } else {

@@ -3,7 +3,8 @@
 // preview ghost (blue) playing a plan; a gizmo (move arrows and rotate rings together) on each selected group's tip; the plan's tip paths;
 // the planner's obstacles as axes at their poses; and the ground grid. Only in the arm
 // mode with the planner option `interact` on; placed in the view's fixed frame by TF.
-import * as THREE from "three"
+import { AxesHelper, BufferGeometry, Group, Line, LineBasicMaterial, Matrix4, Object3D, Quaternion, Vector3 } from "three"
+import type { Material, Mesh } from "three"
 import { PoseGizmo } from "./poseGizmo.ts"
 import { type FrameInfo, type TfTree, type Viewer } from "dimos-react/three"
 import type { ArmControl } from "./arm.ts"
@@ -28,7 +29,7 @@ interface Model {
     /** the frame the view's root sits at (the URDF's root link), and the gizmo's poses are in */
     baseFrame: string
     kinematics: Kinematics
-    geometries: Map<string, THREE.BufferGeometry>
+    geometries: Map<string, BufferGeometry>
     real: RobotModel
     /** viser's stand-in when the model has no collision geometry: the visual meshes in collision colors */
     collisionFallback: RobotModel | null
@@ -39,7 +40,7 @@ interface Model {
 interface Gizmo {
     /** arrows to move and arcs to rotate, both on the handle at once: no mode to switch */
     control: PoseGizmo
-    handle: THREE.Object3D
+    handle: Object3D
 }
 
 export interface Obstacle {
@@ -52,11 +53,11 @@ const HELPER_WEIGHT = 0.02
 
 export class ArmManipView {
     /** placed at the world frame in the fixed frame, every frame */
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     /** the arm's root link in the world */
-    readonly arm = new THREE.Group()
-    readonly paths = new THREE.Group()
-    readonly obstacles = new THREE.Group()
+    readonly arm = new Group()
+    readonly paths = new Group()
+    readonly obstacles = new Group()
     readonly gizmos = new Map<string, Gizmo>()
     readonly status = new Store<{ model: string | null; problem: string | null; collisionMissing: boolean; obstacleCount: number }>({
         model: null,
@@ -168,7 +169,7 @@ export class ArmManipView {
     }
 
     /** `frame` in `parent` by TF, through the view's fixed frame (one fixed frame keeps the tree's lookup cache) */
-    #relative(frame: string, parent: string): THREE.Matrix4 | null {
+    #relative(frame: string, parent: string): Matrix4 | null {
         const framePose = this.tf.lookup(frame, this.#fixedFrame), parentPose = this.tf.lookup(parent, this.#fixedFrame)
         return framePose && parentPose ? parentPose.clone().invert().multiply(framePose) : null
     }
@@ -253,8 +254,8 @@ export class ArmManipView {
         return this.#withJoints(this.#measured(), Manipulation.sample(plan, Math.min(seconds, plan.duration)))
     }
 
-    static poseMatrix(pose: Pose): THREE.Matrix4 {
-        return new THREE.Matrix4().compose(new THREE.Vector3(...pose.position), new THREE.Quaternion(...pose.orientation), new THREE.Vector3(1, 1, 1))
+    static poseMatrix(pose: Pose): Matrix4 {
+        return new Matrix4().compose(new Vector3(...pose.position), new Quaternion(...pose.orientation), new Vector3(1, 1, 1))
     }
 
     /** One gizmo per selected group with a tip (viser's ee_control per group). */
@@ -271,7 +272,7 @@ export class ArmManipView {
             if (this.gizmos.has(group)) {
                 continue
             }
-            const handle = new THREE.Object3D()
+            const handle = new Object3D()
             this.root.add(handle)
             const control = new PoseGizmo(this.viewer.camera, this.viewer.canvas, handle, {
                 change: () => this.#dragged(group, handle),
@@ -301,15 +302,15 @@ export class ArmManipView {
 
     /** A gizmo moved: its group's pose target at the handle; the page's own IK (no collision check) places the ghost
      * and says whether it reaches. */
-    #dragged(group: string, handle: THREE.Object3D) {
+    #dragged(group: string, handle: Object3D) {
         const model = this.#model
         if (!model) {
             return
         }
         handle.updateMatrix()
-        const position = new THREE.Vector3()
-        const orientation = new THREE.Quaternion()
-        handle.matrix.decompose(position, orientation, new THREE.Vector3())
+        const position = new Vector3()
+        const orientation = new Quaternion()
+        handle.matrix.decompose(position, orientation, new Vector3())
         const { target, selected } = this.manipulation.state.get()
         const pose: Pose = { position: position.toArray() as [number, number, number], orientation: [orientation.x, orientation.y, orientation.z, orientation.w], frame: model.baseFrame }
         const next: ManipulationTarget = {
@@ -339,7 +340,7 @@ export class ArmManipView {
             // the gizmo (and the pose target) take the orientation the IK found
             const reached = model.kinematics.linkPoses(result.positions).get(tip)
             if (reached) {
-                const turned = new THREE.Quaternion().setFromRotationMatrix(reached)
+                const turned = new Quaternion().setFromRotationMatrix(reached)
                 handle.quaternion.copy(turned)
                 handle.updateMatrix()
                 next.poses[group] = { ...pose, orientation: [turned.x, turned.y, turned.z, turned.w] }
@@ -361,7 +362,7 @@ export class ArmManipView {
             return
         }
         this.#pathFor = key
-        this.paths.children.forEach((line) => (line as THREE.Line).geometry.dispose())
+        this.paths.children.forEach((line) => (line as Line).geometry.dispose())
         this.paths.clear()
         if (!plan) {
             return
@@ -372,15 +373,15 @@ export class ArmManipView {
             if (!tip) {
                 continue
             }
-            const points: THREE.Vector3[] = []
+            const points: Vector3[] = []
             for (const row of plan.positions) {
                 // through #withJoints, as the preview ghost: a planner's names ("r1pro/left_arm_joint1") are the URDF's short ones
                 const pose = model.kinematics.linkPoses(this.#withJoints(measured, Object.fromEntries(plan.jointNames.map((name, index) => [name, row[index]])))).get(tip)
                 if (pose) {
-                    points.push(new THREE.Vector3().setFromMatrixPosition(pose))
+                    points.push(new Vector3().setFromMatrixPosition(pose))
                 }
             }
-            const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: PATH_COLOR, depthTest: false, transparent: true }))
+            const line = new Line(new BufferGeometry().setFromPoints(points), new LineBasicMaterial({ color: PATH_COLOR, depthTest: false, transparent: true }))
             line.renderOrder = 10
             line.frustumCulled = false
             this.paths.add(line)
@@ -511,18 +512,18 @@ export class ArmManipView {
 }
 
 /** An obstacle at its pose, as axes (the planner's RPCs give its pose, not its shape). */
-export function obstacleObject(obstacle: Obstacle): THREE.Object3D {
-    const object = new THREE.AxesHelper(0.08)
+export function obstacleObject(obstacle: Obstacle): Object3D {
+    const object = new AxesHelper(0.08)
     object.position.set(...obstacle.pose.position)
     object.quaternion.set(...obstacle.pose.orientation)
     return object
 }
 
-function disposeChildren(group: THREE.Group) {
+function disposeChildren(group: Group) {
     group.traverse((object) => {
-        const mesh = object as THREE.Mesh
+        const mesh = object as Mesh
         mesh.geometry?.dispose()
-        const material = mesh.material as THREE.Material | undefined
+        const material = mesh.material as Material | undefined
         material?.dispose?.()
     })
     group.clear()

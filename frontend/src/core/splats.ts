@@ -1,7 +1,7 @@
 // Gaussian splats in a URDF: a visual whose mesh is a splat file (.spz, .splat, .ksplat, .sog, or a .ply with Gaussian
 // properties) is drawn with Spark (sparkjs.dev), which renders splats on three's WebGLRenderer (three's own GaussianSplat
 // is WebGPU-only). Spark (~2.7 MB) is loaded the first time a splat arrives; each viewer gets one SparkRenderer.
-import type * as THREE from "three"
+import type { Object3D } from "three"
 import type { Viewer } from "dimos-react/three"
 import { Store } from "./store.ts"
 
@@ -23,7 +23,7 @@ export class StaleBuildError extends Error {
 }
 
 /** one model's object drawing a splat file */
-export type SplatObject = THREE.Object3D & {
+export type SplatObject = Object3D & {
     opacity: number
     /** hides the splats above this height (m, in the splat file's own frame: a scene's is the world), so ceilings
      * don't hide the view from above; null shows them all */
@@ -81,7 +81,7 @@ export async function loadSplats(data: Uint8Array, fileType: string): Promise<Sp
     }
 }
 
-const renderers = new WeakMap<Viewer, THREE.Object3D>()
+const renderers = new WeakMap<Viewer, Object3D>()
 
 /** The viewer's SparkRenderer (made once, in its scene): it sorts and draws every splat mesh, and asks for a frame when a sort lands. */
 export async function ensureSparkRenderer(viewer: Viewer) {

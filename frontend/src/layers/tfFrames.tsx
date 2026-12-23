@@ -1,6 +1,6 @@
 // tf2_msgs.TFMessage topics, drawn: an axes gizmo and a name per frame, and a line from each frame to its parent.
 // (Reading tf into the tree happens in core/tfFeed.ts whether or not this layer is on.)
-import * as THREE from "three"
+import { Color, Group, Vector3 } from "three"
 import { registerLayer, type LayerContext } from "../core/layers/registry.ts"
 import { FatLines } from "dimos-react/three"
 import { LabelPool } from "dimos-react/three"
@@ -17,7 +17,7 @@ export interface TfSettings {
 const AXES_CAP = 512
 
 class TfFramesLayer {
-    readonly root = new THREE.Group()
+    readonly root = new Group()
     #axes: FatLines
     #links: FatLines
     #labels = new LabelPool("dr-scene-label dr-frame-label")
@@ -49,12 +49,12 @@ class TfFramesLayer {
         this.#problemFrames = problemFrames
         const settings = this.settings.get()
         const snapshot = this.context.tf.snapshot()
-        const red = new THREE.Color(0xef4444), green = new THREE.Color(0x22c55e), blue = new THREE.Color(0x3b82f6) // theme-ok: no theme var has this color in every theme, so a var would change the look
+        const red = new Color(0xef4444), green = new Color(0x22c55e), blue = new Color(0x3b82f6) // theme-ok: no theme var has this color in every theme, so a var would change the look
         this.#axes.clear()
         this.#links.clear()
         this.#problemLinks.clear()
         this.#labels.begin()
-        const origin = new THREE.Vector3(), tip = new THREE.Vector3(), parent = new THREE.Vector3()
+        const origin = new Vector3(), tip = new Vector3(), parent = new Vector3()
         let unplaced = 0
         for (const name of snapshot.frames.slice(0, AXES_CAP)) {
             const matrix = this.context.tf.lookup(name, frame.fixedFrame)
@@ -63,7 +63,7 @@ class TfFramesLayer {
                 continue
             }
             origin.setFromMatrixPosition(matrix)
-            for (const [axis, color] of [[new THREE.Vector3(1, 0, 0), red], [new THREE.Vector3(0, 1, 0), green], [new THREE.Vector3(0, 0, 1), blue]] as const) {
+            for (const [axis, color] of [[new Vector3(1, 0, 0), red], [new Vector3(0, 1, 0), green], [new Vector3(0, 0, 1), blue]] as const) {
                 tip.copy(axis).multiplyScalar(settings.axesSize).applyMatrix4(matrix)
                 this.#axes.push(origin.x, origin.y, origin.z, tip.x, tip.y, tip.z, color)
             }

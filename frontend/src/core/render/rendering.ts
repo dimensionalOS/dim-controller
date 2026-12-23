@@ -1,7 +1,7 @@
 // Rendering choices that apply to every point layer: the default point style (a layer can override it), cube shading, how
 // meshes draw (meshStyle.ts: solid or wireframe, for the simulated world and the robot model), and the
 // automatic fallback that swaps splats for cubes when they can't keep up. The materials themselves are dimos-react's.
-import type * as THREE from "three"
+import type { Points, ShaderMaterial } from "three"
 
 import type { Viewer } from "dimos-react/three"
 import { persistentStore, Store } from "../store.ts"
@@ -58,7 +58,7 @@ export function watchSplatBudget(viewer: Viewer) {
         const frameMs = fps > 0 ? 1000 / fps : 0
         let splats = false
         viewer.scene.traverseVisible((object) => {
-            const material = (object as THREE.Points).isPoints ? ((object as THREE.Points).material as THREE.ShaderMaterial) : null
+            const material = (object as Points).isPoints ? ((object as Points).material as ShaderMaterial) : null
             splats ||= !!material && "SPLAT" in (material.defines ?? {})
         })
         slowSeconds = splats && frameMs > FRAME_BUDGET_MS * 1.25 ? slowSeconds + 1 : 0

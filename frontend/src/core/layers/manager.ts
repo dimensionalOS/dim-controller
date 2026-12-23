@@ -6,7 +6,7 @@ import { layerTypeFor } from "./registry.ts"
 import { persistentStore, Store } from "../store.ts"
 import { type Connection, parseKey, type Topic } from "../transport.ts"
 import { FILE_REQUEST, urdfSource } from "../urdfSource.ts"
-import type * as THREE from "three"
+import type { Mesh, Object3D, ShaderMaterial, VideoTexture } from "three"
 import type { TfTree } from "dimos-react/three"
 import type { TfHistory } from "../tfHistory.ts"
 import type { Viewer } from "dimos-react/three"
@@ -243,15 +243,15 @@ export class LayerManager {
 }
 
 /** the video textures an object's materials draw (as a map or a shader uniform) */
-function videoTexturesOf(object: THREE.Object3D): THREE.VideoTexture[] {
-    const material = (object as THREE.Mesh).material
+function videoTexturesOf(object: Object3D): VideoTexture[] {
+    const material = (object as Mesh).material
     const materials = !material ? [] : Array.isArray(material) ? material : [material]
-    return materials.flatMap((one) => [...Object.values(one), ...Object.values((one as THREE.ShaderMaterial).uniforms ?? {}).map((uniform) => uniform?.value)])
-        .filter((value): value is THREE.VideoTexture => !!value?.isVideoTexture)
+    return materials.flatMap((one) => [...Object.values(one), ...Object.values((one as ShaderMaterial).uniforms ?? {}).map((uniform) => uniform?.value)])
+        .filter((value): value is VideoTexture => !!value?.isVideoTexture)
 }
 
 /** Held: the texture ignores the new frames three.js flags it with (needsUpdate); released: it takes the newest again. */
-function holdVideoTexture(texture: THREE.VideoTexture, held: boolean) {
+function holdVideoTexture(texture: VideoTexture, held: boolean) {
     if (held) {
         Object.defineProperty(texture, "needsUpdate", { configurable: true, set() {} })
     } else {
