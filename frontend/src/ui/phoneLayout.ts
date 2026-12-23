@@ -43,8 +43,9 @@ export interface MiniState {
 }
 
 export const MINI_KEY = "lv.phone.mini"
-/** where the diamond starts: upright, at the right under the top buttons; on its side, over the left stick (the wheel is over the right one) */
-export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.12, y: 0.3 } }
+/** where the diamond starts: upright, at the right under the top buttons; on its side, up and right of the RPC buttons over
+ * the left stick, so its picture doesn't cover them (the wheel is over the right stick) */
+export const MINI_HOME: Record<Orientation, Point> = { portrait: { x: 0.86, y: 0.16 }, landscape: { x: 0.34, y: 0.3 } }
 
 /** a placed RPC button's height and the gap under it (styles.css .rpc-placed: 36px tall) */
 const PLACED_ROW_PX = 44
