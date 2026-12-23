@@ -4,7 +4,7 @@
 // panel reads: enums by name, a PoseStamped flat, and the plan's JointTrajectory read from its bytes (dimos's msgs.js
 // can't decode that one).
 // @ts-types="dim-app/dim_app.d.ts"
-import { DimApp } from "dim-app/dim_app.js"
+import type { DimApp } from "dim-app/dim_app.js"
 // @ts-types="dim-app/rpc.d.ts"
 import { DimRpcError, rpcMsg } from "dim-app/rpc.js"
 import { activeNamespace } from "./namespace.ts"
@@ -33,15 +33,23 @@ export function enumValue(kind: EnumClass, value: unknown): { name: string | nul
 /** The planner's instance name in the running blueprint: under this page's namespace, its lowercase namespaced name. */
 export const plannerInstance = (namespace: string) => namespace ? `${namespace}/${PLANNER_CLASS.toLowerCase()}` : PLANNER_CLASS
 
-let app: DimApp | null = null
+let app: Promise<DimApp> | null = null
 
-// made on the first call, so transport.ts's connection (its heartbeat options) is the page's one connection
-const dimApp = () => (app ??= new DimApp({ msgDecodeEndpoint: "../../gateways/dimos/msgs.js" }))
+// made on the first call, so transport.ts's connection (its heartbeat options) is the page's one connection; dim-app's
+// client is its own chunk, fetched then (a page that never plans an arm never loads it)
+const dimApp = () =>
+    (app ??= (import("dim-app/dim_app.js") as Promise<{ DimApp: typeof DimApp }>).then(
+        (module) => new module.DimApp({ msgDecodeEndpoint: "../../gateways/dimos/msgs.js" }),
+        (error: unknown) => {
+            app = null
+            throw error
+        },
+    ))
 
 /** `ManipulationModule.<method>(*args, **kwargs)`. A method that raised rejects with its exception. */
 export async function plannerCall(method: string, args: unknown[] | Record<string, unknown> = [], kwargs: Record<string, unknown> = {}): Promise<unknown> {
     try {
-        return await dimApp().call(`${plannerInstance(activeNamespace())}.${method}`, args, { kwargs })
+        return await (await dimApp()).call(`${plannerInstance(activeNamespace())}.${method}`, args, { kwargs })
     } catch (error) {
         throw error instanceof DimRpcError && error.code === "exception" ? new Error(`${PLANNER_CLASS}.${method} failed: ${error.message}`) : error
     }
