@@ -4,7 +4,7 @@
 import { getZenoh } from "dimos-react/dim-app/zenoh.js"
 import { Store } from "./store.ts"
 import type { Module } from "./cmdvel.ts"
-import { saidDomain } from "./namespace.ts"
+import { saidDomain, startupActive } from "./namespace.ts"
 
 export interface RunState {
     /** false until the first answer (or when there's no Desktop dimos API here: dev server, remote robot) */
@@ -78,19 +78,24 @@ export class RunWatch {
     }
 
     async #load() {
-        let dimosInstalled = this.state.get().dimosInstalled
+        // info and active at once, not one after another (a round trip each on a slow link); the first active is the one
+        // the page started with (namespace.ts's runningRun), already here
+        const [info, activeAnswer] = await Promise.allSettled([
+            fetch(desktopUrl("gateways/dimos/info")).then((response) => response.json()),
+            startupActive() ?? fetch(desktopUrl("gateways/dimos/active")).then((response) => {
+                if (!response.ok) {
+                    throw new Error(String(response.status))
+                }
+                return response.json()
+            }),
+        ])
+        // no Desktop here: keep what we knew
+        const dimosInstalled = info.status === "fulfilled" ? !!(info.value.found && info.value.installed) : this.state.get().dimosInstalled
         try {
-            const info = await (await fetch(desktopUrl("gateways/dimos/info"))).json()
-            dimosInstalled = !!(info.found && info.installed)
-        } catch {
-            // no Desktop here: keep what we knew
-        }
-        try {
-            const response = await fetch(desktopUrl("gateways/dimos/active"))
-            if (!response.ok) {
-                throw new Error(String(response.status))
+            if (activeAnswer.status === "rejected") {
+                throw activeAnswer.reason
             }
-            const active: Active = await response.json()
+            const active: Active = activeAnswer.value
             const phase = active.launch?.phase
             const running = new Set<string>()
             if (active.running && active.blueprint) {
@@ -100,14 +105,10 @@ export class RunWatch {
                 running.add(active.launch.blueprint)
             }
             const starting = phase === "starting" ? active.launch?.blueprint ?? null : null
-            const blueprints: Record<string, Module[] | null> = {}
-            for (const name of running) {
-                try {
-                    blueprints[name] = await this.#modulesOf(name)
-                } catch {
-                    blueprints[name] = null // its metadata isn't available: auto falls back to the standard topics
-                }
-            }
+            // a blueprint whose metadata isn't available is null: auto falls back to the standard topics
+            const blueprints: Record<string, Module[] | null> = Object.fromEntries(
+                await Promise.all([...running].map(async (name) => [name, await this.#modulesOf(name).catch(() => null)] as const)),
+            )
             const runId = active.running && typeof active.runId === "string" && active.runId ? active.runId : null
             this.state.set({ known: true, desktop: true, dimosInstalled, running: [...running], starting, runId, domain: saidDomain(active), blueprints })
         } catch {
