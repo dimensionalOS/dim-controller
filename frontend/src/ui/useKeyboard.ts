@@ -12,7 +12,7 @@ import type { Drive } from "../core/drive.ts"
 import { type JoyPublisher, keyboardJoy } from "../core/joy.ts"
 import type { Axes, RobotProfile } from "../profile/types.ts"
 import { isTypingTarget, routeKeyDown } from "./keymap.ts"
-import { closeOverlay, openOverlay, overlay } from "./overlay.ts"
+import { closeOverlay, keyboardOverlay, onGalleryOpen, openOverlay, overlay } from "./overlay.ts"
 import { type Side } from "./workspace.ts"
 
 export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, panels: { toggleRail: (side: Side) => void; toggleFocus: () => void }, joy: JoyPublisher | null = null, arm: ArmControl | null = null) {
@@ -58,10 +58,10 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
             drive?.setBoost(false)
         }
         const down = (event: KeyboardEvent) => {
-            const open = overlay.get().open
+            const open = keyboardOverlay()
             const decision = routeKeyDown(event, {
                 typing: isTypingTarget(event.target),
-                overlay: open ?? null,
+                overlay: open,
                 driveKeys: profile?.drive.keys ?? {},
             })
             switch (decision.kind) {
@@ -77,7 +77,7 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
                 case "close":
                     held.clear()
                     drive?.stop()
-                    if (open) {
+                    if (open && open !== "gallery") {
                         event.preventDefault()
                         event.stopPropagation()
                         closeOverlay()
@@ -90,8 +90,8 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
                     openOverlay(open === decision.kind ? null : decision.kind)
                     return
                 case "boost":
-                    drive?.setBoost(true)
-                    if (!joyKeys.shift) {
+                    if (!event.repeat && !joyKeys.shift) {
+                        drive?.setBoost(true)
                         joyKeys.shift = true
                         apply()
                     }
@@ -121,6 +121,10 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
                         }
                         return
                     }
+                    // A key held through closing the gallery needs a fresh press.
+                    if (event.repeat && !held.has(event.code)) {
+                        return
+                    }
                     held.add(event.code)
                     apply()
                     return
@@ -128,7 +132,7 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
             }
         }
         const up = (event: KeyboardEvent) => {
-            if (event.code === "ShiftLeft" || event.code === "ShiftRight") {
+            if (joyKeys.shift && (event.code === "ShiftLeft" || event.code === "ShiftRight")) {
                 drive?.setBoost(event.shiftKey)
                 joyKeys.shift = event.shiftKey
                 apply()
@@ -154,6 +158,7 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
         }
         // an overlay opening lets go of the keys (their keyup would go to the overlay's field)
         const unsubscribe = overlay.subscribe(() => overlay.get().open && release())
+        const unsubscribeGallery = onGalleryOpen(release)
         addEventListener("keydown", down, true)
         addEventListener("keyup", up, true)
         addEventListener("blur", reset)
@@ -162,6 +167,7 @@ export function useKeyboard(drive: Drive | null, profile: RobotProfile | null, p
             // a profile or drive change mid-hold: what was held is let go
             release()
             unsubscribe()
+            unsubscribeGallery()
             removeEventListener("keydown", down, true)
             removeEventListener("keyup", up, true)
             removeEventListener("blur", reset)

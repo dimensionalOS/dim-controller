@@ -4,7 +4,7 @@ import { useEffect } from "react"
 import type { ArmControl } from "../core/arm.ts"
 import type { EeAxis, RobotProfile } from "../profile/types.ts"
 import { isTypingTarget } from "./keymap.ts"
-import { overlay } from "./overlay.ts"
+import { keyboardOverlay, onGalleryOpen } from "./overlay.ts"
 
 
 export function useArmKeys(arm: ArmControl | null, profile: RobotProfile | null) {
@@ -25,7 +25,8 @@ export function useArmKeys(arm: ArmControl | null, profile: RobotProfile | null)
             arm.setEe("keys", axes)
         }
         const down = (event: KeyboardEvent) => {
-            if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
+            const open = keyboardOverlay()
+            if (event.metaKey || event.ctrlKey || event.altKey || (open !== "gallery" && isTypingTarget(event.target))) {
                 return
             }
             if (event.code === "Space") {
@@ -34,8 +35,7 @@ export function useArmKeys(arm: ArmControl | null, profile: RobotProfile | null)
                 arm.stop()
                 return
             }
-            // the palette or the shortcut list is open: no jogging (Space still stops, above)
-            if (overlay.get().open) {
+            if (open) {
                 return
             }
             const action = keys[event.code]
@@ -49,6 +49,9 @@ export function useArmKeys(arm: ArmControl | null, profile: RobotProfile | null)
                 }
                 return
             }
+            if (event.repeat && !held.has(event.code)) {
+                return
+            }
             held.add(event.code)
             apply()
         }
@@ -57,17 +60,22 @@ export function useArmKeys(arm: ArmControl | null, profile: RobotProfile | null)
                 apply()
             }
         }
-        const reset = () => {
+        const release = () => {
             held.clear()
             apply()
+        }
+        const reset = () => {
+            release()
             arm.releaseJoint()
         }
+        const unsubscribeGallery = onGalleryOpen(release)
         addEventListener("keydown", down)
         addEventListener("keyup", up)
         addEventListener("blur", reset)
         document.addEventListener("visibilitychange", reset)
         return () => {
             reset()
+            unsubscribeGallery()
             removeEventListener("keydown", down)
             removeEventListener("keyup", up)
             removeEventListener("blur", reset)
