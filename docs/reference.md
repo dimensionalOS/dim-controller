@@ -99,6 +99,14 @@ on the page's clock) is kept: the last 200 in the `lv.controlLatency` setting (`
 axis, from/to and `delayMs`), one `[control latency]` console line each, and the median of the last 20 in the Network
 panel's numbers. Odometry without a twist is differentiated from its pose. No odometry layer on: nothing is measured.
 
+**Connect times.** The Network panel's Connect section says where start-up time went, in seconds from the page's start:
+the page's own steps (first byte, DOM ready, the gateway found, its ICE servers, the WebRTC offer sent and answered, the
+connection up) and, one row per stream, its subscribe sent, accepted by the gateway and its first message (each the
+first on the page: a reconnect doesn't move it). It also says the way the page reached Desktop (same machine, LAN,
+Tailscale, or remote access: the phone app's tunnel or the browser's `*.sslip.io` remote site; else just the host) and
+the way the streams did (the WebRTC connection's ICE pair: relay, or by the far end's address). A page in the phone
+app's remote tunnel (a loopback address on a phone) no longer tells the gateway it has a loopback link.
+
 ## Layout
 
 One arrangement, made of panels:

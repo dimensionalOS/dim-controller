@@ -14,6 +14,8 @@ import type { RunState } from "./core/runs.ts"
 import { pageChunkLoaded, reloadOnceForPageChunk } from "./core/pageChunk.ts"
 
 watchReload()
+// room for every request the page makes before its streams start (250 by default): Network → Connect reads the gateway's
+performance.setResourceTimingBufferSize(2000)
 // first, so a new build an earlier load found is switched to before the page starts driving (core/serviceWorker.ts)
 startServiceWorker((apply) =>
     toast({ id: "page-updated", title: "Controller updated", message: "Reload to use the new version.", durationMs: 0, action: { label: "Reload", onClick: apply } })

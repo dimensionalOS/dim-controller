@@ -9,6 +9,7 @@ import { NetHistory, wireCounts, type WireCounts } from "./netHistory.ts"
 import { LeaseKeeper, type LeaseClient } from "./lease.ts"
 import { activeDomain, chooseDomain, domainChange, domainOf, hasPlainStreams, namespacedClient, namespacedTopics, seenDomains, seenNamespaces, sentKeys, toWire, undomained } from "./namespace.ts"
 import { applyOverride, bandwidthOverrides, defaultBandwidthPriority, isVideoOptions, localLinkBandwidth, optionDiff, type StreamOverride, withChanges } from "./bandwidth.ts"
+import { icePath, linkTiming, markStream, onPhone, streamTimings } from "./connectTiming.ts"
 
 export { Priority }
 export type { Message, Publisher, SubscribeOptions, SubscriptionUpdate }
@@ -215,9 +216,19 @@ export class Connection {
         // every dimos key the page uses goes into the robot namespace, when one is picked
         const client = namespacedClient((await this.#shared.ready).client as unknown as ZenohGateway)
         this.client = client
+        linkTiming.update({ connected: performance.now() })
         this.status.update({ state: "connected", error: null })
-        client.onState((state) => this.status.update({ state }))
-        const local = localLinkBandwidth(location.hostname, navigator.hardwareConcurrency || 1)
+        // the streams' path (Network → Connect), read again on each connect: a reconnect may take another
+        const readPath = () => client._peer?.getStats().then((report) => linkTiming.update({ path: icePath(report.values() as Iterable<Record<string, unknown>>) }), () => {})
+        readPath()
+        client.onState((state) => {
+            this.status.update({ state })
+            if (state === "connected") {
+                readPath()
+            }
+        })
+        // the phone app's remote tunnel is a loopback origin too, but its link is the phone's network
+        const local = onPhone(navigator.userAgent, navigator.maxTouchPoints) ? null : localLinkBandwidth(location.hostname, navigator.hardwareConcurrency || 1)
         if (local !== null) {
             // a gateway older than 0.5.30 answers "unknown op": forget it, or every reconnect would re-send it and fail
             client.setLinkBandwidth(local).catch(() => client.setLinkBandwidth(undefined).catch(() => {}))
@@ -506,7 +517,17 @@ export class LiveSubscription {
             return
         }
         this.#running = this.options
-        const handle = client.subscribe(this.key, this.#running, this.onMessage)
+        const key = this.key
+        markStream(streamTimings, key, "sent", performance.now())
+        let heard = false
+        const handle = client.subscribe(key, this.#running, (message) => {
+            if (!heard) {
+                heard = true
+                markStream(streamTimings, key, "first", performance.now())
+            }
+            this.onMessage(message)
+        })
+        handle.ready().then(() => markStream(streamTimings, key, "accepted", performance.now()), () => {})
         this.#handle = handle
         this.#opened.splice(0).forEach((resolve) => resolve())
         for (const element of this.#watched.keys()) {

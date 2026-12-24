@@ -9,7 +9,7 @@ import type { PageApp } from "../core/page.ts"
 import { Fragment, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { assignSlots, averageOf, breakdown, CONTROL, HEARTBEAT, type NetSample, nearestIndex, netSummary, niceCeil, OTHER, RESENT, RTP_HEADERS, stackOf, type StreamShare, streamTable } from "../core/netHistory.ts"
 import { useStore } from "../core/store.ts"
-import { type Consumer } from "../core/transport.ts"
+import { type Consumer, parseKey } from "../core/transport.ts"
 import { toWire } from "../core/namespace.ts"
 import { bandwidthOverrides, DEFAULT_PRIORITY, DEFAULT_TRADEOFF, heatOf, levelOf, PRIORITY_LAST, priorityLabel, setOverride, stepPriority, type StreamOverride } from "../core/bandwidth.ts"
 import { Button, NumberInput, Segmented, Slider, Toggle } from "dimos-react"
@@ -17,6 +17,7 @@ import { Icon } from "./icons.tsx"
 import { Spread } from "./Spread.tsx"
 import { gatewayVideoLatency, type GatewayVideoLatency, latencyStages, slowestVideo, spreadText, type VideoLatency } from "../core/videoLatency.ts"
 import { RenderStats } from "./RenderStats.tsx"
+import { linkTiming, onPhone, pageSteps, pageWay, streamTimings } from "../core/connectTiming.ts"
 
 /** colour slots (styles.css --net-1..7); a stream past them is drawn with "other" */
 const SLOT_COUNT = 7
@@ -357,6 +358,45 @@ function ConsumersTable({ table, slots, consumers, drops, latency }: { table: St
     )
 }
 
+/** seconds from page start, or · before it happened */
+const fromStart = (ms: number | null | undefined) => ms == null ? "·" : (ms / 1000).toFixed(2)
+
+/** Connect: the way the page and its streams reach Desktop, the page's own start-up, then each stream's (core/connectTiming.ts). */
+function ConnectSection() {
+    const timings = useStore(streamTimings)
+    const { connected, path } = useStore(linkTiming)
+    // read as it renders: each stream's mark re-renders it, and the page's steps are all in by its first stream
+    const steps = pageSteps(performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined, performance.getEntriesByType("resource") as PerformanceResourceTiming[])
+    const way = pageWay(location.hostname, onPhone(navigator.userAgent, navigator.maxTouchPoints))
+    const marks: [string, number | null | undefined][] = [["first byte", steps.firstByte], ["DOM ready", steps.domReady], ["gateway found", steps.discovered], ["ICE servers", steps.ice], ["offer sent", steps.offerSent], ["answer", steps.answered], ["connected", connected]]
+    const rows = Object.entries(timings).sort(([, a], [, b]) => a.sent - b.sent)
+    return (
+        <section className="net-table" data-testid="net-connect">
+            <h4>Connect <span className="dim">· seconds from page start</span></h4>
+            <div className="net-render dr-mono">
+                <div data-testid="net-connect-path">page via {way ?? "?"} ({location.host}) · streams via {path ? `${path.way}${path.address ? ` ${path.address}` : ""}${path.type ? ` (${path.type})` : ""}` : "·"}</div>
+                <div>{marks.map(([name, at]) => `${name} ${fromStart(at)}`).join(" · ")}</div>
+            </div>
+            <div className="net-table-scroll">
+                <table className="net-streams">
+                    <thead><tr><th>stream</th><th className="net-col-rate" title="the page asked the gateway for it">sent</th><th className="net-col-rate" title="the gateway accepted it">accepted</th><th className="net-col-rate" title="its first message arrived">first msg</th></tr></thead>
+                    <tbody>
+                        {rows.map(([key, timing]) => (
+                            <tr key={key} title={key} data-testid="net-connect-row">
+                                <td><span className="net-stream-name"><bdi dir="ltr">{parseKey(key)?.name ?? key}</bdi></span></td>
+                                <td className="net-col-rate">{fromStart(timing.sent)}</td>
+                                <td className="net-col-rate">{fromStart(timing.accepted)}</td>
+                                <td className="net-col-rate">{fromStart(timing.first)}</td>
+                            </tr>
+                        ))}
+                        {!rows.length && <tr className="net-empty"><td colSpan={4}>no stream subscribed yet</td></tr>}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    )
+}
+
 /** `onGlass`: the glass-to-glass test (its own window over the view, the modal closed so the camera shows) */
 /** the robot computer's network (api/host: the IP it reaches the network from, its WiFi signal), asked every HOST_POLL_MS while open */
 const HOST_POLL_MS = 10_000
@@ -516,6 +556,7 @@ export function NetworkPanel({ app, onGlass }: { app: PageApp; onGlass: () => vo
                 />
             </div>
             <ConsumersTable table={table} slots={slots} consumers={consumers} drops={drops} latency={latencyOf} />
+            <ConnectSection />
             <section className="net-table net-render-section">
                 <h4>Render <span className="dim">· this browser's viewer</span></h4>
                 {view3d ? <RenderStats app={view3d} /> : <p className="hint">the 3D view is still loading</p>}
@@ -530,7 +571,10 @@ export function NetworkPanel({ app, onGlass }: { app: PageApp; onGlass: () => vo
                     stream switched off is unsubscribed until switched back on; priority (0 is what the page gives the stream: small state above
                     the main camera above other cameras above maps; when the link is short each step up halves what it gives up, each step down
                     doubles it, and "last" gives up first) and the gear's options are the gateway's, kept by this browser. The robot
-                    computer's WiFi signal and IP are the machine this Controller's backend runs on.
+                    computer's WiFi signal and IP are the machine this Controller's backend runs on. Connect: when each step first
+                    happened, in seconds from the page's start; the page's way is from its address (a phone app's remote tunnel and the
+                    browser's remote site show as remote access), the streams' from the WebRTC connection's ICE pair (relay, or by the
+                    far end's address: srflx is its public address, through NAT).
                 </p>
             </details>
             <div className="net-actions">
