@@ -32,6 +32,7 @@ uses:
                 description: where recordings go when the gateway can't say
         endpoints:
             - GET /recordings: lists the recordings in Desktop's shared folder, for the recorder panel
+            - GET /ui/events: Desktop's events as server-sent events, which dim-app follows when the zenoh-gateway isn't reachable
             - GET /recordings/{id}/file: downloads a recording from Desktop's shared folder, for the recorder panel
             - DELETE /recordings/{id}: deletes a recording from Desktop's shared folder, for the recorder panel
             - GET /settings: Desktop's default robot (ui.default_robot), for the auto robot type
